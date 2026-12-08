@@ -20,6 +20,9 @@
   fx.good = function () { fx.log.push('good'); buzz(15); snd(function () { tone(660, 0, 0.12); tone(880, 0.09, 0.18); }); };
   fx.bad = function () { fx.log.push('bad'); buzz([20, 40, 20]); snd(function () { tone(220, 0, 0.18, 'triangle', 0.05); }); };
   fx.done = function () { fx.log.push('done'); buzz([20, 50, 20, 50, 40]); snd(function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.1, 0.22); }); }); };
+  fx.level = function () { fx.log.push('level'); buzz([30, 60, 30, 60, 30, 80, 60]); snd(function () { [392, 523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.08, 0.2); }); }); };
+  fx.freeze = function () { fx.log.push('freeze'); buzz([10, 30, 10]); snd(function () { tone(880, 0, 0.1, 'sine', 0.04); tone(1318, 0.07, 0.16, 'sine', 0.03); }); };
+  fx.swipe = function () { fx.log.push('swipe'); buzz(6); snd(function () { tone(480, 0, 0.05, 'sine', 0.03); }); };
   fx.rec = function () { fx.log.push('rec'); buzz(12); snd(function () { tone(740, 0, 0.08, 'sine', 0.05); }); };
   // confetti: plain DOM, removed after the animation, skipped for reduced motion
   fx.celebrate = function (host) {

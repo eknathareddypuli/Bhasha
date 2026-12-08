@@ -4,8 +4,8 @@
   var U = B.ui, h = U.h, t = U.t, set = U.set, $ = U.$;
   var ORIGIN = 'https://eknathalabs.com', MARK = 'M29.2 23.2V35.5Q29.2 37.5 28.4 38.4Q27.6 39.4 26.1 39.4Q25 39.4 23.8 38.7Q22.6 38.1 21.6 37Q20.7 36 20 34.8Q19.4 33.6 19.4 32.5Q19.4 31.2 20.1 30.4Q20.9 29.6 22.9 29.6L23 29.7V23.2H18V18.2H46V23.2H41.9V45.8H35.7V23.2Z';
   B.MARK = MARK; B.base = '/';
-  var ROUTES = { '': 'home', today: 'today', talk: 'talk', kids: 'kids', proverbs: 'proverbs', twisters: 'twisters', privacy: 'privacy', read: 'read', say: 'say', watch: 'watch', words: 'words', review: 'review', scripts: 'scripts', phrases: 'phrases', stories: 'stories', write: 'write', pairs: 'pairs', manage: 'manage', numbers: 'numbers', tone: 'tone', songs: 'songs', journey: 'journey', audio: 'audio', roleplay: 'roleplay', tales: 'tales', grammar: 'grammar', survival: 'survival', build: 'build' };
-  var NAV = [['journey', '🗺'], ['today', '📅'], ['say', '🗣'], ['talk', '💬'], ['watch', '🎬'], ['read', '📖'], ['words', '🗂'], ['review', '🧠'], ['scripts', 'अ'], ['phrases', '📚'], ['audio', '🎧'], ['roleplay', '🎭'], ['manage', '⚙'], ['stories', '📖'], ['write', '✍'], ['pairs', '👂'], ['numbers', '🔢'], ['tone', '🪞'], ['songs', '🎵'], ['tales', '🌳'], ['grammar', '📐'], ['survival', '🧳'], ['build', '🧩']], NAVCORE = 12;
+  var ROUTES = { '': 'home', today: 'today', talk: 'talk', kids: 'kids', proverbs: 'proverbs', twisters: 'twisters', privacy: 'privacy', read: 'read', say: 'say', watch: 'watch', words: 'words', review: 'review', scripts: 'scripts', phrases: 'phrases', stories: 'stories', write: 'write', pairs: 'pairs', manage: 'manage', numbers: 'numbers', tone: 'tone', songs: 'songs', journey: 'journey', audio: 'audio', roleplay: 'roleplay', tales: 'tales', grammar: 'grammar', survival: 'survival', build: 'build', bridge: 'bridge', camera: 'camera', drive: 'drive' };
+  var NAV = [['journey', '🗺'], ['today', '📅'], ['say', '🗣'], ['talk', '💬'], ['watch', '🎬'], ['read', '📖'], ['words', '🗂'], ['review', '🧠'], ['scripts', 'अ'], ['phrases', '📚'], ['audio', '🎧'], ['roleplay', '🎭'], ['manage', '⚙'], ['stories', '📖'], ['write', '✍'], ['pairs', '👂'], ['numbers', '🔢'], ['tone', '🪞'], ['songs', '🎵'], ['tales', '🌳'], ['grammar', '📐'], ['survival', '🧳'], ['build', '🧩'], ['bridge', '🌉'], ['camera', '📷'], ['drive', '🚗']], NAVCORE = 12;
   var KIDNAV = [['kids', '🧒'], ['today', '📅'], ['talk', '💬'], ['phrases', '📚']];
   var app;
   function mark() { var NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'); s.setAttribute('viewBox', '14 14 36 36'); s.setAttribute('width', '22'); s.setAttribute('height', '22'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', MARK); p.setAttribute('fill', 'currentColor'); s.appendChild(p); return s; }
@@ -39,6 +39,8 @@
     seg(t('set_ambient'), [['1', t('on')], ['0', t('off')]], set.ambient !== false ? '1' : '0', function (v) { set.ambient = v === '1'; U.saveSet(); if (B.motion) B.motion.ambient(); });
     panel.appendChild(h('button', { type: 'button', class: 'abtn', style: 'margin-top:12px;margin-right:8px', text: '🧭 ' + t('tour_replay'), onclick: function () { close(false); B.tour.start(); } }));
     panel.appendChild(h('button', { type: 'button', class: 'abtn', style: 'margin-top:12px', text: '🔊 ' + t('voiceCheck'), onclick: function () { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); U.openVoiceCheck(); } }));
+    var pi = B.pwa && B.pwa.button(); if (pi) panel.appendChild(pi);
+    window.addEventListener('beforeinstallprompt', function () { setTimeout(function () { if (!document.getElementById('pwa-install') && B.pwa.can()) panel.appendChild(B.pwa.button()); }, 0); });
     function close(f) { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); if (f) btn.focus(); }
     btn.addEventListener('click', function () { var o = panel.hidden; panel.hidden = !o; btn.setAttribute('aria-expanded', String(o)); if (o) $('select', panel).focus(); });
     var pop = h('div', { class: 'pop' }, [btn, panel]); bar.appendChild(pop);
@@ -68,11 +70,12 @@
     app = $('#app'); U.applyTheme(); U.applyNight(); U.applyLang(); U.applyKids(); buildChrome();
     document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[data-nav]'); if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); U.go(a.getAttribute('href')); });
     window.addEventListener('popstate', route);
+    if (B.delight) B.delight.init();
     route();
     if (B.motion) B.motion.init();
     if (B.motion2) B.motion2.init();
     if (B.tour) B.tour.maybeWelcome();
-    if (('serviceWorker' in navigator) && (location.protocol === 'https:' || location.hostname === 'localhost')) { try { navigator.serviceWorker.register('/sw.js'); } catch (e) { } }
+    if (('serviceWorker' in navigator) && (location.protocol === 'https:' || location.hostname === 'localhost')) { try { navigator.serviceWorker.register('/sw.js').then(function (r) { if (B.pwa) B.pwa.watch(r); }).catch(function () { }); } catch (e) { } }
   }
   B.init = init;
   if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', init);

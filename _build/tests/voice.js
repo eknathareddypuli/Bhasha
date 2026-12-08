@@ -2,7 +2,7 @@
 const {chromium}=require('playwright');
 (async()=>{const b=await chromium.launch(),ctx=await b.newContext();await ctx.addInitScript(()=>{try{localStorage.setItem('bh-tour','1')}catch(e){}});const p=await ctx.newPage();let fails=0;
 await p.addInitScript(()=>{localStorage.setItem('bh-set',JSON.stringify({ui:'en',ov:'yes'}));
- window.__plays=[];const pl=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){window.__plays.push(this.src);return pl.apply(this,arguments).catch(()=>{});};});
+ window.__plays=[];window.__blobs={};const cu=URL.createObjectURL;URL.createObjectURL=function(b){const u=cu.call(URL,b);window.__blobs[u]=b;return u;};const pl=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){window.__plays.push(this.src);return pl.apply(this,arguments).catch(()=>{});};});
 const errs=[];p.on('pageerror',e=>errs.push(e.message));
 await p.goto('http://localhost:8766/phrases/');await p.waitForTimeout(500);
 const langs=['te','hi','kn','ta','ml','bn','mr','gu','as','ko','es','de','fr'];
@@ -11,7 +11,7 @@ for(const l of langs){
  const r=await p.evaluate(async([l,t])=>{window.__plays.length=0;const U=window.B.ui;
   await new Promise(res=>{U.speak(t,l,res,1);setTimeout(res,25000)});
   const src=window.__plays[0];if(!src)return{err:'no audio played'};
-  const ab=await (await fetch(src)).arrayBuffer();const dv=new DataView(ab);let n=(ab.byteLength-44)/2,s=0;for(let i=0;i<n;i++){const v=dv.getInt16(44+i*2,true);s+=v*v}
+  const ab=await window.__blobs[src].arrayBuffer();const dv=new DataView(ab);let n=(ab.byteLength-44)/2,s=0;for(let i=0;i<n;i++){const v=dv.getInt16(44+i*2,true);s+=v*v}
   return{bytes:ab.byteLength,rms:Math.round(Math.sqrt(s/n)),sec:+(n/(dv.getUint32(24,true))).toFixed(2)}},[l,text[l]]);
  const ok=!r.err&&r.rms>300&&r.sec>0.5;if(!ok)fails++;console.log(ok?'ok  ':'FAIL',l,JSON.stringify(r));}
 console.log('page errors',errs);

@@ -26,16 +26,16 @@ const fast=p=>p.evaluate(()=>{B.grow.pace=0.01;});
  ok(r.roles.length===6&&r.roles.every(x=>x.reach===x.nodes&&x.dead===0&&x.endok&&x.wrongN>=x.nodes/2),'data: 6 role-plays, all nodes reachable, every node has a right reply, at least half have a wrong one, ending reachable');
  ok(r.gr.length===0&&r.L===17,'data: grammar cards complete for 17 languages '+JSON.stringify(r.gr));
  ok(r.tales.join()==='1:6,1:6,1:6,2:8,2:8,2:8,3:10,3:10,3:10','data: 9 stories, 3 per level, 6/8/10 lines');
- ok(r.packs===8,'data: 8 survival packs');await p.ctx.close();}
+ ok(r.packs===14,'data: 14 survival packs');await p.ctx.close();}
 
 // ---- navigation: More toggle
 {const p=await page({});await p.goto(BASE+'/');await p.waitForTimeout(400);
- ok((await p.$$('#mnav a')).length===23,'nav: 23 menu items in total');
+ ok((await p.$$('#mnav a')).length===26,'nav: 26 menu items in total');
  const vis=async()=>p.$$eval('#mnav a',e=>e.filter(a=>a.offsetParent!==null).length);
  ok(await vis()===12,'nav: 12 shown, the rest under More');
- await p.click('#nav-more');ok(await vis()===23&&await p.getAttribute('#nav-more','aria-expanded')==='true','nav: More shows all 23');
+ await p.click('#nav-more');ok(await vis()===26&&await p.getAttribute('#nav-more','aria-expanded')==='true','nav: More shows all 26');
  await p.click('#nav-more');ok(await vis()===12,'nav: Less folds them again');
- await p.goto(BASE+'/survival/');await p.waitForTimeout(400);ok(await vis()===23,'nav: opens by itself when the current page is under More');
+ await p.goto(BASE+'/survival/');await p.waitForTimeout(400);ok(await vis()===26,'nav: opens by itself when the current page is under More');
  ok(await p.isVisible('#mnav a[aria-current]'),'nav: current item is visible');
  ok(p.errs.length===0,'nav: no errors '+p.errs.join('|'));await p.ctx.close();}
 
@@ -79,7 +79,7 @@ async function playRole(p,id,wrongFirst){await p.goto(BASE+'/roleplay/?r='+id);a
  await p.waitForSelector('.le',{timeout:8000});return p.evaluate(()=>({stars:document.querySelectorAll('.le-star.on').length,mist:document.querySelector('.le-stats .le-stat:last-child b').textContent,said:window.__sp.length}));}
 {const p=await page({focus:'te'});
  for(const id of ['cafe','market','lost','doctor','hotel','dinner']){const r=await playRole(p,id,false);ok(r.stars===3&&r.mist==='0','roleplay '+id+': right replies all the way gives 3 stars ('+r.stars+', said '+r.said+' lines)');}
- const w=await playRole(p,'cafe',true);ok(w.stars===2&&w.mist==='1','roleplay: one wrong reply gives 2 stars and counts 1 mistake');
+ const w=await playRole(p,'cafe',true);ok(w.stars===2&&w.mist==='1','roleplay: one wrong reply gives 2 stars and counts 1 mistake '+JSON.stringify(w));
  ok(await p.evaluate(()=>JSON.parse(localStorage.getItem('bh-prog')).l.te.ro.cafe)===3,'roleplay: best stars kept (3)');
  ok(p.errs.length===0,'roleplay: no errors '+p.errs.join('|'));await p.ctx.close();}
 for(const l of L){const p=await page({focus:l});const r=await playRole(p,'market',false);ok(r.stars===3&&r.said>=6,'roleplay market in '+l+': finished with 3 stars, '+r.said+' lines spoken');if(p.errs.length)console.log(p.errs[0]);ok(p.errs.length===0,'roleplay '+l+': no errors');await p.ctx.close();}

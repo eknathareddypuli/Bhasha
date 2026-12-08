@@ -32,6 +32,7 @@
   var wake = null;
   function wakeOn() { try { if (navigator.wakeLock && navigator.wakeLock.request) navigator.wakeLock.request('screen').then(function (w) { wake = w; }).catch(function () { }); } catch (e) { } }
   function wakeOff() { try { if (wake) { wake.release(); wake = null; } } catch (e) { } }
+  G.wakeOn = wakeOn; G.wakeOff = wakeOff;
 
   // ================= Audio lessons: hear, try, hear again, with pauses for you to speak
   var AL = { lang: null, stage: null, size: 8 };

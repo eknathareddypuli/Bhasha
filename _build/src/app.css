@@ -540,3 +540,47 @@ html[data-motion=off] .td-t{stroke-dasharray:none;stroke-dashoffset:0;animation:
 html[data-motion=lite] .tk.bloom,html[data-motion=lite] .bd-tile,html[data-motion=lite] .bd-lane,html[data-motion=lite] .jp-node.cur,html[data-motion=lite] .mile,html[data-motion=lite] .rp-b{animation-duration:.2s!important;animation-iteration-count:1!important}
 html[data-motion=lite] .season,html[data-motion=lite] .sky-o{display:none}
 @media(prefers-reduced-motion:reduce){.sky-o,.season{animation:none;display:none}.mile,.sv-big{animation:none}}
+
+.pwa-upd{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:14px;background:var(--surface);color:var(--text);border:2px solid var(--edge);box-shadow:3px 3px 0 var(--shadow-c);max-width:calc(100vw - 32px)}
+
+/* delight + bridge + camera + drive (transform/opacity only, <=600ms) */
+.buddy{position:fixed;right:10px;bottom:76px;z-index:40;width:56px;height:56px;pointer-events:none;opacity:.95}
+.buddy svg{width:56px;height:56px;transform-origin:50% 90%}
+.buddy.b-good svg{animation:bhBudGood .5s var(--ease) both}.buddy.b-bad svg{animation:bhBudBad .45s var(--ease) both}.buddy.b-done svg{animation:bhBudGood .6s var(--ease) both}
+@keyframes bhBudGood{0%{transform:translateY(0) scale(1)}40%{transform:translateY(-14px) scale(1.12)}100%{transform:translateY(0) scale(1)}}
+@keyframes bhBudBad{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+@media(max-width:480px){.buddy{width:44px;height:44px;bottom:70px;right:6px}.buddy svg{width:44px;height:44px}}
+.swipe{user-select:none;-webkit-user-select:none;touch-action:pan-y;will-change:transform;transition:transform .2s var(--ease),opacity .2s}
+.swipe.dragging{transition:none}.swipe.fly{opacity:0}
+.sw-tag{position:absolute;top:10px;padding:2px 10px;border-radius:10px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .15s;background:var(--surface);border:2px solid var(--edge)}
+.sw-l{left:10px}.sw-r{right:10px}.sw-tag.on{opacity:1}
+.rv-flip{animation:bhFlip .45s var(--ease) both}
+@keyframes bhFlip{from{transform:perspective(700px) rotateY(90deg);opacity:.2}to{transform:perspective(700px) rotateY(0);opacity:1}}
+.lampchip.frozen,.frz{filter:saturate(.6)}
+.lvup{display:flex;gap:14px;align-items:center;padding:14px;margin:12px 0;border:2px solid var(--edge);border-radius:16px;background:var(--feat);box-shadow:3px 3px 0 var(--shadow-c);animation:bhPopIn .5s var(--ease) both}
+@keyframes bhPopIn{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+.jp-node.bloom{animation:bhPopIn .6s var(--ease) both}
+.wk{margin-top:16px}
+.br-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.br-card{padding:12px;border:2px solid var(--edge);border-radius:14px;background:var(--surface)}
+.br-line{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.br-chip{display:inline-flex;flex-direction:column;align-items:flex-start;min-height:44px;padding:6px 10px;border:2px solid var(--edge);border-radius:12px;background:var(--field);color:var(--text);font:inherit;cursor:pointer}
+.br-chip.kin{background:var(--feat);box-shadow:0 0 0 3px rgba(255,180,0,.55)}
+.br-chip.me{outline:2px dashed var(--edge)}
+.br-sum{margin:12px 0}
+.cm-prev{max-width:100%;height:auto;border:2px solid var(--edge);border-radius:12px}
+.cm-bar{height:8px;border-radius:6px;background:var(--soft);overflow:hidden;margin:8px 0}.cm-bar span{display:block;height:100%;width:100%;background:var(--gold);transform-origin:left;transition:transform .2s}
+.cm-line{font-size:1.2rem;line-height:2}
+.cm-w{min-height:44px;margin:2px;padding:4px 10px;border:2px solid var(--edge);border-radius:10px;background:var(--field);color:var(--text);font:inherit;cursor:pointer}
+.cm-card{display:flex;flex-direction:column;gap:6px;padding:12px;margin-top:10px;border:2px solid var(--edge);border-radius:14px;background:var(--feat)}
+.cm-big{font-size:1.8rem}
+.dr{text-align:center}
+.dr-cur{font-size:clamp(2rem,9vw,3.4rem);font-weight:700;margin:14px 0;min-height:1.3em}
+.dr-sub,.dr-mean{color:var(--text-muted);min-height:1.4em}
+.dr-row{display:flex;gap:14px;justify-content:center;margin:18px 0}
+.dr-btn{min-width:84px;min-height:84px;font-size:2rem;border:3px solid var(--edge);border-radius:22px;background:var(--surface);color:var(--text);cursor:pointer;box-shadow:3px 3px 0 var(--shadow-c)}.dr-btn.gold{background:var(--gold);color:var(--ink)}
+.tw-step{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:10px;background:var(--feat);border:2px solid var(--edge);animation:bhFade .2s ease both}
+.pr-story{margin-top:8px}.pr-story summary{cursor:pointer;font-weight:600}
+html[data-motion=off] .buddy svg,html[data-motion=off] .rv-flip,html[data-motion=off] .lvup,html[data-motion=off] .jp-node.bloom,html[data-motion=off] .tw-step,html[data-motion=off] .swipe{animation:none!important;transition:none!important}
+html[data-motion=lite] .buddy svg,html[data-motion=lite] .rv-flip,html[data-motion=lite] .lvup,html[data-motion=lite] .jp-node.bloom{animation:bhFade .2s ease both!important}
+@media(prefers-reduced-motion:reduce){.buddy svg,.rv-flip,.lvup,.jp-node.bloom{animation:none!important}}

@@ -82,10 +82,10 @@ async function page(o,perm,init){const c=await b.newContext({viewport:{width:110
  const left=await p.evaluate(()=>['bh-words','bh-stats','bh-lesson','bh-set','bh-readtext'].filter(k=>localStorage.getItem(k)!==null));ok(left.length===0,'privacy: everything deleted ('+left.join(',')+')');
  ok(/Saved words · 0 items/.test(await p.textContent('#pv-stored')),'privacy: counts drop to zero');
  // restore from the exported file
- await p.setInputFiles('input[type=file]',f);await p.waitForTimeout(1200);
+ await p.evaluate(()=>document.querySelectorAll('input[type=file]').forEach(i=>i.remove()));await p.click('#pv-import');await p.waitForSelector('input[type=file]',{state:'attached'});await p.setInputFiles('input[type=file]',f);await p.waitForTimeout(1200);
  const back=await p.evaluate(()=>[JSON.parse(localStorage.getItem('bh-words')).length,Object.keys(JSON.parse(localStorage.getItem('bh-stats'))).length,Object.keys(JSON.parse(localStorage.getItem('bh-lesson')).te.cards).length]);ok(back.join()==='2,2,3','privacy: restore brings everything back ('+back+')');
  // a wrong file is refused and changes nothing
- fs.writeFileSync('/tmp/not-a-backup.json','{"hello":1}');await p.setInputFiles('input[type=file]','/tmp/not-a-backup.json');await p.waitForTimeout(300);
+ fs.writeFileSync('/tmp/not-a-backup.json','{"hello":1}');await p.evaluate(()=>document.querySelectorAll('input[type=file]').forEach(i=>i.remove()));await p.click('#pv-import');await p.waitForSelector('input[type=file]',{state:'attached'});await p.setInputFiles('input[type=file]','/tmp/not-a-backup.json');await p.waitForTimeout(300);
  ok(/not a Bhasha backup/.test(await p.textContent('#toast')),'privacy: wrong file refused');ok((await p.evaluate(()=>JSON.parse(localStorage.getItem('bh-words')).length))===2,'privacy: wrong file changes nothing');
  // link from footer and home
  ok(await p.isVisible('#ftr a.pvlink'),'privacy: footer badge');await p.goto(BASE+'/');ok(await p.isVisible('a[href="/privacy/"]'),'privacy: reachable from home');

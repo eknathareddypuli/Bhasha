@@ -19,6 +19,7 @@
   }
 
   // ---------------- Proverbs and idioms
+  function story(lang, i) { var s = B.PSTORY && B.PSTORY[lang] && B.PSTORY[lang][i]; return s ? h('details', { class: 'why pr-story' }, [h('summary', { text: '📖 ' + t('prStory') }), h('p', { class: 'ph-n', text: s })]) : null; }
   var PR = { lang: null, i: 0, all: false };
   B.views.proverbs = function (app) {
     app.textContent = ''; PR.lang = PR.lang || set.focus; var lang = PR.lang, list = B.PROVERBS[lang] || [];
@@ -28,19 +29,30 @@
     var card = h('section', { class: 'panel saying', id: 'pr-today' }, [
       h('h2', { text: t('prToday') }), h('span', { class: 'chip', text: t(it[2] === 'i' ? 'prI' : 'prP') }),
       h('p', { class: 'ph-t big', lang: lang, text: it[0] }), r ? h('p', { class: 'ph-r', text: r }) : null,
-      h('p', { class: 'ph-n' }, [h('b', { text: t('prMeaning') + ': ' }), it[1]]), audioBtns(it[0], lang, it[1]),
+      h('p', { class: 'ph-n' }, [h('b', { text: t('prMeaning') + ': ' }), it[1]]), story(lang, today), audioBtns(it[0], lang, it[1]),
       h('div', { class: 'acts', id: 'pr-acts' }, [h('button', { type: 'button', class: 'abtn gold', id: 'pr-next', text: t('prAnother'), onclick: function () { PR.i++; B.views.proverbs(app); var n = document.getElementById('pr-next'); if (n) n.focus(); } })])]);
     app.appendChild(card); if (B.fx) B.fx.enter(card);
     card.querySelector('#pr-acts').appendChild(U.pronToggle(card, it[0], lang));
     var all = h('section', { class: 'panel' }, [h('h2', { text: t('prAll') })]);
-    list.forEach(function (x) {
-      var rr = rom(x[0], lang), row = h('div', { class: 'ph', 'data-saying': '1' }, [h('div', { class: 'ph-main' }, [h('div', { class: 'ph-t', lang: lang, text: x[0] }), rr ? h('div', { class: 'ph-r', text: rr }) : null, h('div', { class: 'ph-n', text: x[1] })])]);
+    list.forEach(function (x, ix) {
+      var rr = rom(x[0], lang), row = h('div', { class: 'ph', 'data-saying': '1' }, [h('div', { class: 'ph-main' }, [h('div', { class: 'ph-t', lang: lang, text: x[0] }), rr ? h('div', { class: 'ph-r', text: rr }) : null, h('div', { class: 'ph-n', text: x[1] }), story(lang, ix)])]);
       var a = audioBtns(x[0], lang, x[1]); a.appendChild(h('span', { class: 'chip', text: t(x[2] === 'i' ? 'prI' : 'prP') })); row.appendChild(a); all.appendChild(row);
     });
     app.appendChild(all);
   };
 
   // ---------------- Tongue twisters
+  // speed ladder: slow, normal, fast, one after the other, with the active step shown on the card
+  var LAD = 0;
+  function ladder(txt, lang, card, btn) {
+    var my = ++LAD, steps = [[0.55, 'twSlow'], [0.9, 'twNormal'], [1.2, 'twFast']], tag = card.querySelector('.tw-step');
+    if (!tag) { tag = h('span', { class: 'chip tw-step', 'aria-live': 'polite' }); card.insertBefore(tag, card.firstChild); }
+    (function go(i) {
+      if (my !== LAD || !card.isConnected) return; if (i >= steps.length) { tag.textContent = ''; return; }
+      tag.textContent = (i + 1) + '/3 · ' + t(steps[i][1]); card.setAttribute('data-step', String(i));
+      U.speak(txt, lang, function () { setTimeout(function () { go(i + 1); }, Math.round(450 * (B.grow ? B.grow.pace : 1))); }, steps[i][0], true);
+    })(0);
+  }
   var TW = { lang: null };
   B.views.twisters = function (app) {
     app.textContent = ''; TW.lang = TW.lang || set.focus; var lang = TW.lang, list = B.TWISTERS[lang] || [];
@@ -53,6 +65,7 @@
       [['twSlow', 0.55, '🐢'], ['twNormal', 0.9, '🔊'], ['twFast', 1.2, '⚡']].forEach(function (sp) {
         row.appendChild(h('button', { type: 'button', class: 'abtn', 'data-speed': String(sp[1]), text: sp[2] + ' ' + t(sp[0]), onclick: function () { U.speak(x[0], lang, null, sp[1], true); } }));
       });
+      row.appendChild(h('button', { type: 'button', class: 'abtn tw-ladder', text: '🪜 ' + t('twLadder'), onclick: function (ev) { ladder(x[0], lang, card, ev.currentTarget); } }));
       row.appendChild(U.pronToggle(card, x[0], lang)); card.appendChild(row); app.appendChild(card);
     });
   };

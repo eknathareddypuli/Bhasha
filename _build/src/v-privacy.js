@@ -32,21 +32,22 @@
       rows.forEach(function (r) { ul.appendChild(h('li', null, [h('b', { text: t(r[0]) }), h('span', { text: ' · ' + (r[1] ? r[1] + ' · ' : '') + kb(size(r[2])) })])); });
       var total = KEYS.reduce(function (a, k) { return a + size(k); }, 0);
       panel.appendChild(ul); panel.appendChild(h('p', { class: 'note', id: 'pv-total', text: t('pvTotal', { n: kb(total) }) }));
-      var imp = U.file('.json,application/json', function (txt) {
+      function doImport() { U.file('.json,application/json', function (txt) {
         try {
           var d = JSON.parse(txt); if (!d || d.app !== 'bhasha') throw new Error('bad');
-          if (d.words) U.store.set('bh-words', JSON.stringify(d.words)); if (d.stats) U.store.set('bh-stats', JSON.stringify(d.stats));
-          if (d.lesson) U.store.set('bh-lesson', JSON.stringify(d.lesson)); if (d.settings) U.store.set('bh-set', JSON.stringify(d.settings));
+          var C = U.clean, sw = C.obj(d.settings), ls = C.obj(d.lesson);
+          if (d.words) U.store.set('bh-words', JSON.stringify(C.words(d.words))); if (d.stats) U.store.set('bh-stats', JSON.stringify(C.stats(d.stats)));
+          if (ls) U.store.set('bh-lesson', JSON.stringify(JSON.parse(JSON.stringify(ls, function (k, x) { return k === '__proto__' || k === 'constructor' || k === 'prototype' ? undefined : x; })))); if (sw) U.store.set('bh-set', JSON.stringify(JSON.parse(JSON.stringify(sw, function (k, x) { return k === '__proto__' || k === 'constructor' || k === 'prototype' ? undefined : x; }))));
           U.toast(t('pvImported')); setTimeout(function () { location.reload(); }, 600);
         } catch (e) { U.toast(t('pvBadFile')); }
-      }, true);
+      }, true); }
       panel.appendChild(h('div', { class: 'acts' }, [
         h('button', { type: 'button', class: 'abtn gold', id: 'pv-export', text: '⬇ ' + t('pvExport'), onclick: function () {
           var o = { app: 'bhasha', v: 2, words: [], stats: {}, lesson: {}, settings: {} };
           try { o.words = JSON.parse(raw('bh-words')) || []; o.stats = JSON.parse(raw('bh-stats')) || {}; o.lesson = JSON.parse(raw('bh-lesson')) || {}; o.settings = JSON.parse(raw('bh-set')) || {}; } catch (e) { }
           U.download('bhasha-backup.json', JSON.stringify(o, null, 1), 'application/json');
         } }),
-        h('button', { type: 'button', class: 'abtn', id: 'pv-import', text: '⬆ ' + t('pvImport'), onclick: function () { imp.click(); } }), imp,
+        h('button', { type: 'button', class: 'abtn', id: 'pv-import', text: '⬆ ' + t('pvImport'), onclick: doImport }),
         h('button', { type: 'button', class: 'abtn danger', id: 'pv-clear', text: '🗑 ' + t('pvClear'), onclick: ask })
       ]));
     }

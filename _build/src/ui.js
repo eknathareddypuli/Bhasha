@@ -12,6 +12,21 @@
   var store = U.store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } } };
   function jget(k, d) { try { var v = JSON.parse(store.get(k)); return v == null ? d : v; } catch (e) { return d; } }
 
+  // ---------- imports are untrusted: keep only known fields, correct types, sane sizes
+  U.clean = {
+    str: function (v, n) { return typeof v === 'string' ? v.slice(0, n || 300) : ''; },
+    word: function (x) {
+      if (!x || typeof x !== 'object' || Array.isArray(x)) return null; var S = U.clean.str, N = function (v, d) { return typeof v === 'number' && isFinite(v) ? v : d; };
+      var w = S(x.w, 120).trim(), lang = S(x.lang, 8); if (!w || !/^[a-z]{2,3}$/.test(lang)) return null;
+      var e = { w: w, lang: lang, m: S(x.m), c: S(x.c, 500), n: S(x.n, 500), st: x.st === 2 ? 2 : 1 };
+      if (x.iv != null) e.iv = N(x.iv, 0); if (x.ef != null) e.ef = Math.min(4, Math.max(1.3, N(x.ef, 2.5))); if (x.reps != null) e.reps = N(x.reps, 0); if (x.lapses != null) e.lapses = N(x.lapses, 0); if (x.due != null) e.due = N(x.due, Date.now()); if (x.added != null) e.added = N(x.added, Date.now());
+      return e;
+    },
+    words: function (a) { if (!Array.isArray(a)) return []; var out = []; a.slice(0, 20000).forEach(function (x) { var e = U.clean.word(x); if (e) out.push(e); }); return out; },
+    stats: function (o) { var out = {}; if (o && typeof o === 'object' && !Array.isArray(o)) Object.keys(o).slice(0, 4000).forEach(function (k) { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof o[k] === 'number' && isFinite(o[k]) && o[k] >= 0) out[k] = Math.min(o[k], 100000); }); return out; },
+    obj: function (o) { return o && typeof o === 'object' && !Array.isArray(o) ? o : null; }
+  };
+
   // ---------- settings
   var UILANGS = ['en', 'hi', 'te', 'kn', 'ta', 'ml', 'bn', 'mr', 'ko', 'es', 'de', 'fr', 'gu', 'as'], MAINSITE = ['en', 'hi', 'te', 'kn', 'ta', 'ml'];
   U.UILANGS = UILANGS; U.MAINSITE = MAINSITE;

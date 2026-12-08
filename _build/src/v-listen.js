@@ -34,7 +34,7 @@
       box.appendChild(h('div', { class: 'pa-score' }, [h('span', { class: 'chip', text: t('pairsScore', { a: PR.score, n: PR.n }) }), h('span', { class: 'chip', text: t('pairsStreak', { n: PR.streak }) })]));
       box.appendChild(h('h2', { text: t('pairsQ') }));
       var play = h('button', { type: 'button', class: 'abtn gold big', id: 'pa-play', text: '🔊 ' + t('pairsPlay'), onclick: function () { U.speak(p[target], lang, null, set.rate); } });
-      box.appendChild(h('div', { class: 'acts' }, [play]));
+      box.appendChild(h('div', { class: 'acts' }, [play, h('button', { type: 'button', class: 'abtn', id: 'pa-slow', 'aria-label': t('slow'), text: '🐢 ' + t('slow'), onclick: function () { U.speak(p[target], lang, null, 0.55, true); } })]));
       var res = h('p', { class: 'qz-res', 'aria-live': 'polite' }), nextBtn = h('button', { type: 'button', class: 'abtn gold', id: 'pa-next', hidden: true, text: t('next'), onclick: round });
       var opts = h('div', { class: 'pa-opts' });
       [0, 1].forEach(function (i) {
