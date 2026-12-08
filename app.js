@@ -346,6 +346,21 @@
   var store = U.store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } } };
   function jget(k, d) { try { var v = JSON.parse(store.get(k)); return v == null ? d : v; } catch (e) { return d; } }
 
+  // ---------- imports are untrusted: keep only known fields, correct types, sane sizes
+  U.clean = {
+    str: function (v, n) { return typeof v === 'string' ? v.slice(0, n || 300) : ''; },
+    word: function (x) {
+      if (!x || typeof x !== 'object' || Array.isArray(x)) return null; var S = U.clean.str, N = function (v, d) { return typeof v === 'number' && isFinite(v) ? v : d; };
+      var w = S(x.w, 120).trim(), lang = S(x.lang, 8); if (!w || !/^[a-z]{2,3}$/.test(lang)) return null;
+      var e = { w: w, lang: lang, m: S(x.m), c: S(x.c, 500), n: S(x.n, 500), st: x.st === 2 ? 2 : 1 };
+      if (x.iv != null) e.iv = N(x.iv, 0); if (x.ef != null) e.ef = Math.min(4, Math.max(1.3, N(x.ef, 2.5))); if (x.reps != null) e.reps = N(x.reps, 0); if (x.lapses != null) e.lapses = N(x.lapses, 0); if (x.due != null) e.due = N(x.due, Date.now()); if (x.added != null) e.added = N(x.added, Date.now());
+      return e;
+    },
+    words: function (a) { if (!Array.isArray(a)) return []; var out = []; a.slice(0, 20000).forEach(function (x) { var e = U.clean.word(x); if (e) out.push(e); }); return out; },
+    stats: function (o) { var out = {}; if (o && typeof o === 'object' && !Array.isArray(o)) Object.keys(o).slice(0, 4000).forEach(function (k) { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof o[k] === 'number' && isFinite(o[k]) && o[k] >= 0) out[k] = Math.min(o[k], 100000); }); return out; },
+    obj: function (o) { return o && typeof o === 'object' && !Array.isArray(o) ? o : null; }
+  };
+
   // ---------- settings
   var UILANGS = ['en', 'hi', 'te', 'kn', 'ta', 'ml', 'bn', 'mr', 'ko', 'es', 'de', 'fr', 'gu', 'as'], MAINSITE = ['en', 'hi', 'te', 'kn', 'ta', 'ml'];
   U.UILANGS = UILANGS; U.MAINSITE = MAINSITE;
@@ -499,6 +514,9 @@
   fx.good = function () { fx.log.push('good'); buzz(15); snd(function () { tone(660, 0, 0.12); tone(880, 0.09, 0.18); }); };
   fx.bad = function () { fx.log.push('bad'); buzz([20, 40, 20]); snd(function () { tone(220, 0, 0.18, 'triangle', 0.05); }); };
   fx.done = function () { fx.log.push('done'); buzz([20, 50, 20, 50, 40]); snd(function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.1, 0.22); }); }); };
+  fx.level = function () { fx.log.push('level'); buzz([30, 60, 30, 60, 30, 80, 60]); snd(function () { [392, 523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.08, 0.2); }); }); };
+  fx.freeze = function () { fx.log.push('freeze'); buzz([10, 30, 10]); snd(function () { tone(880, 0, 0.1, 'sine', 0.04); tone(1318, 0.07, 0.16, 'sine', 0.03); }); };
+  fx.swipe = function () { fx.log.push('swipe'); buzz(6); snd(function () { tone(480, 0, 0.05, 'sine', 0.03); }); };
   fx.rec = function () { fx.log.push('rec'); buzz(12); snd(function () { tone(740, 0, 0.08, 'sine', 0.05); }); };
   // confetti: plain DOM, removed after the animation, skipped for reduced motion
   fx.celebrate = function (host) {
@@ -796,6 +814,53 @@
   'use strict';
   var I = B.I18N = {};
   I.en = {
+    "pk_job": "Job interview",
+    "pk_bank": "Bank and ID",
+    "pk_rent": "Rent and home",
+    "pk_school": "School",
+    "pk_phone": "Phone calls",
+    "pk_fest": "Festivals",
+    "nav_bridge": "Bridge",
+    "nav_camera": "Camera",
+    "nav_drive": "Car mode",
+    "cBridge": "See how words are related across Indian languages.",
+    "cCamera": "Read signs and menus with your camera, offline.",
+    "cDrive": "Hands-free audio practice with big buttons.",
+    "brLede": "Pick a language you know. Words you already recognise glow.",
+    "brScore": "You recognise {n} of {m} words.",
+    "brIA": "Indo-Aryan",
+    "brDR": "Dravidian",
+    "cmLede": "Point at a sign, menu or label. The text is read on your device; the photo never leaves it.",
+    "cmTake": "Take a photo",
+    "cmChoose": "Choose a picture",
+    "cmWait": "Reading the text…",
+    "cmDl": "The first use downloads a small language pack, then it works offline.",
+    "cmNone": "No text found. Try a closer, sharper photo.",
+    "cmTap": "Tap a word to hear it.",
+    "cmSave": "Add to my words",
+    "cmSaved": "Saved",
+    "cmFail": "Could not read the picture. Try again.",
+    "drLede": "Hands-free practice with big buttons and lock-screen controls.",
+    "drSafe": "Eyes on the road: this mode only plays audio.",
+    "drPlay": "Play",
+    "drPause": "Pause",
+    "drNext": "Next",
+    "drPrev": "Back",
+    "twLadder": "Speed ladder",
+    "prStory": "Story",
+    "wkH": "This week",
+    "wkSave": "Save picture",
+    "wkWords": "words reviewed",
+    "wkDays": "days practised",
+    "wkStreak": "day streak",
+    "frz": "Streak freeze used. Your streak is safe.",
+    "frzHave": "Streak freezes: {n}",
+    "lvUp": "Stage unlocked!",
+    "pwa_install": "Install app",
+    "pwa_ios": "On iPhone: tap Share, then Add to Home Screen.",
+    "pwa_update": "A new version is ready.",
+    "pwa_reload": "Reload",
+    "pwa_done": "Installed. Open Bhasha from your home screen.",
     "skip": "Skip to content",
     "settings": "Settings",
     "part": "Part of EknathaLabs",
@@ -1622,6 +1687,53 @@
     "ms_sub_c": "Every point is stored only on your device."
   };
   I.hi = {
+    "pk_job": "नौकरी का इंटरव्यू",
+    "pk_bank": "बैंक और पहचान",
+    "pk_rent": "किराया और घर",
+    "pk_school": "स्कूल",
+    "pk_phone": "फ़ोन कॉल",
+    "pk_fest": "त्योहार",
+    "nav_bridge": "सेतु",
+    "nav_camera": "कैमरा",
+    "nav_drive": "कार मोड",
+    "cBridge": "देखिए भारतीय भाषाओं में शब्द कैसे आपस में जुड़े हैं।",
+    "cCamera": "कैमरे से साइन और मेन्यू पढ़िए, बिना इंटरनेट।",
+    "cDrive": "बड़े बटनों के साथ हाथ मुक्त ऑडियो अभ्यास।",
+    "brLede": "अपनी जानी हुई भाषा चुनिए। जो शब्द आप पहले से पहचानते हैं वे चमकेंगे।",
+    "brScore": "आप {m} में से {n} शब्द पहचानते हैं।",
+    "brIA": "इंडो-आर्यन",
+    "brDR": "द्रविड़",
+    "cmLede": "किसी साइन, मेन्यू या लेबल की ओर कैमरा करें। लिखावट आपके फ़ोन पर ही पढ़ी जाती है; फ़ोटो कहीं नहीं जाती।",
+    "cmTake": "फ़ोटो लें",
+    "cmChoose": "तस्वीर चुनें",
+    "cmWait": "लिखावट पढ़ी जा रही है…",
+    "cmDl": "पहली बार एक छोटा भाषा पैक डाउनलोड होता है, फिर यह बिना इंटरनेट चलता है।",
+    "cmNone": "कोई लिखावट नहीं मिली। पास से, साफ़ फ़ोटो लें।",
+    "cmTap": "सुनने के लिए किसी शब्द को छुएँ।",
+    "cmSave": "मेरे शब्दों में जोड़ें",
+    "cmSaved": "सहेजा गया",
+    "cmFail": "तस्वीर पढ़ी नहीं जा सकी। फिर कोशिश करें।",
+    "drLede": "बड़े बटनों और लॉक-स्क्रीन नियंत्रण के साथ हाथ मुक्त अभ्यास।",
+    "drSafe": "नज़र सड़क पर रखें: यह मोड केवल ऑडियो चलाता है।",
+    "drPlay": "चलाएँ",
+    "drPause": "रोकें",
+    "drNext": "आगे",
+    "drPrev": "पीछे",
+    "twLadder": "गति की सीढ़ी",
+    "prStory": "कहानी",
+    "wkH": "इस सप्ताह",
+    "wkSave": "तस्वीर सहेजें",
+    "wkWords": "शब्द दोहराए",
+    "wkDays": "दिन अभ्यास",
+    "wkStreak": "दिन की लकीर",
+    "frz": "स्ट्रीक फ़्रीज़ इस्तेमाल हुआ। आपकी स्ट्रीक सुरक्षित है।",
+    "frzHave": "स्ट्रीक फ़्रीज़: {n}",
+    "lvUp": "पड़ाव खुल गया!",
+    "pwa_install": "ऐप इंस्टॉल करें",
+    "pwa_ios": "iPhone पर: शेयर दबाएँ, फिर 'होम स्क्रीन पर जोड़ें'।",
+    "pwa_update": "नया संस्करण तैयार है।",
+    "pwa_reload": "रीलोड",
+    "pwa_done": "इंस्टॉल हो गया। होम स्क्रीन से भाषा खोलें।",
     "skip": "सामग्री पर जाएँ",
     "settings": "सेटिंग",
     "part": "EknathaLabs का हिस्सा",
@@ -2448,6 +2560,53 @@
     "ms_sub_c": "हर अंक केवल आपके डिवाइस पर रहता है।"
   };
   I.te = {
+    "pk_job": "ఉద్యోగ ఇంటర్వ్యూ",
+    "pk_bank": "బ్యాంక్, గుర్తింపు",
+    "pk_rent": "అద్దె, ఇల్లు",
+    "pk_school": "బడి",
+    "pk_phone": "ఫోన్ కాల్స్",
+    "pk_fest": "పండుగలు",
+    "nav_bridge": "వారధి",
+    "nav_camera": "కెమెరా",
+    "nav_drive": "కారు మోడ్",
+    "cBridge": "భారతీయ భాషల్లో పదాలు ఎలా దగ్గరగా ఉన్నాయో చూడండి.",
+    "cCamera": "కెమెరాతో బోర్డులు, మెనూలు చదవండి, ఆఫ్‌లైన్‌లో.",
+    "cDrive": "పెద్ద బటన్లతో చేతులు వాడకుండా ఆడియో సాధన.",
+    "brLede": "మీకు తెలిసిన భాషను ఎంచుకోండి. మీరు ఇప్పటికే గుర్తించే పదాలు మెరుస్తాయి.",
+    "brScore": "{m} పదాల్లో {n} మీకు గుర్తున్నాయి.",
+    "brIA": "ఇండో-ఆర్యన్",
+    "brDR": "ద్రావిడ",
+    "cmLede": "బోర్డు, మెనూ లేదా లేబుల్ వైపు చూపండి. అక్షరాలు మీ ఫోన్‌లోనే చదవబడతాయి; ఫోటో ఎక్కడికీ వెళ్లదు.",
+    "cmTake": "ఫోటో తీయండి",
+    "cmChoose": "చిత్రం ఎంచుకోండి",
+    "cmWait": "అక్షరాలను చదువుతున్నాం…",
+    "cmDl": "మొదటిసారి చిన్న భాషా ప్యాక్ డౌన్‌లోడ్ అవుతుంది, తర్వాత ఆఫ్‌లైన్‌లో పనిచేస్తుంది.",
+    "cmNone": "అక్షరాలు కనిపించలేదు. దగ్గరగా, స్పష్టమైన ఫోటో తీయండి.",
+    "cmTap": "వినడానికి ఒక పదాన్ని తాకండి.",
+    "cmSave": "నా పదాల్లో చేర్చండి",
+    "cmSaved": "సేవ్ అయింది",
+    "cmFail": "చిత్రాన్ని చదవలేకపోయాం. మళ్లీ ప్రయత్నించండి.",
+    "drLede": "పెద్ద బటన్లు, లాక్ స్క్రీన్ కంట్రోల్స్‌తో చేతులు వాడకుండా సాధన.",
+    "drSafe": "చూపు రోడ్డుపై ఉంచండి: ఈ మోడ్ ఆడియో మాత్రమే వినిపిస్తుంది.",
+    "drPlay": "ప్లే",
+    "drPause": "ఆపు",
+    "drNext": "తర్వాత",
+    "drPrev": "వెనక్కి",
+    "twLadder": "వేగం మెట్లు",
+    "prStory": "కథ",
+    "wkH": "ఈ వారం",
+    "wkSave": "చిత్రం సేవ్ చేయి",
+    "wkWords": "పదాలు పునశ్చరణ",
+    "wkDays": "రోజులు సాధన",
+    "wkStreak": "రోజుల వరుస",
+    "frz": "స్ట్రీక్ ఫ్రీజ్ వాడబడింది. మీ స్ట్రీక్ సురక్షితం.",
+    "frzHave": "స్ట్రీక్ ఫ్రీజ్‌లు: {n}",
+    "lvUp": "దశ తెరుచుకుంది!",
+    "pwa_install": "యాప్ ఇన్‌స్టాల్ చేయండి",
+    "pwa_ios": "iPhoneలో: షేర్ నొక్కి, 'హోమ్ స్క్రీన్‌కు జోడించు' ఎంచుకోండి.",
+    "pwa_update": "కొత్త వెర్షన్ సిద్ధంగా ఉంది.",
+    "pwa_reload": "రీలోడ్",
+    "pwa_done": "ఇన్‌స్టాల్ అయింది. హోమ్ స్క్రీన్ నుండి తెరవండి.",
     "skip": "కంటెంట్‌కు వెళ్లండి",
     "settings": "సెట్టింగ్‌లు",
     "part": "EknathaLabs లో భాగం",
@@ -3274,6 +3433,53 @@
     "ms_sub_c": "ప్రతి పాయింట్ మీ పరికరంలోనే ఉంటుంది."
   };
   I.kn = {
+    "pk_job": "ಉದ್ಯೋಗ ಸಂದರ್ಶನ",
+    "pk_bank": "ಬ್ಯಾಂಕ್ ಮತ್ತು ಗುರುತು",
+    "pk_rent": "ಬಾಡಿಗೆ ಮತ್ತು ಮನೆ",
+    "pk_school": "ಶಾಲೆ",
+    "pk_phone": "ಫೋನ್ ಕರೆಗಳು",
+    "pk_fest": "ಹಬ್ಬಗಳು",
+    "nav_bridge": "ಸೇತುವೆ",
+    "nav_camera": "ಕ್ಯಾಮೆರಾ",
+    "nav_drive": "ಕಾರ್ ಮೋಡ್",
+    "cBridge": "ಭಾರತೀಯ ಭಾಷೆಗಳಲ್ಲಿ ಪದಗಳು ಹೇಗೆ ಸಂಬಂಧಿಸಿವೆ ನೋಡಿ.",
+    "cCamera": "ಕ್ಯಾಮೆರಾದಿಂದ ಫಲಕ, ಮೆನು ಓದಿ, ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ.",
+    "cDrive": "ದೊಡ್ಡ ಬಟನ್‌ಗಳೊಂದಿಗೆ ಕೈ ಬಳಸದೆ ಆಡಿಯೋ ಅಭ್ಯಾಸ.",
+    "brLede": "ನಿಮಗೆ ಗೊತ್ತಿರುವ ಭಾಷೆ ಆರಿಸಿ. ನೀವು ಈಗಾಗಲೇ ಗುರುತಿಸುವ ಪದಗಳು ಹೊಳೆಯುತ್ತವೆ.",
+    "brScore": "{m} ಪದಗಳಲ್ಲಿ {n} ಪದಗಳನ್ನು ನೀವು ಗುರುತಿಸುತ್ತೀರಿ.",
+    "brIA": "ಇಂಡೋ-ಆರ್ಯನ್",
+    "brDR": "ದ್ರಾವಿಡ",
+    "cmLede": "ಫಲಕ, ಮೆನು ಅಥವಾ ಲೇಬಲ್ ಕಡೆ ತೋರಿಸಿ. ಅಕ್ಷರಗಳನ್ನು ನಿಮ್ಮ ಫೋನ್‌ನಲ್ಲೇ ಓದಲಾಗುತ್ತದೆ; ಫೋಟೋ ಹೊರಗೆ ಹೋಗುವುದಿಲ್ಲ.",
+    "cmTake": "ಫೋಟೋ ತೆಗೆಯಿರಿ",
+    "cmChoose": "ಚಿತ್ರ ಆರಿಸಿ",
+    "cmWait": "ಅಕ್ಷರಗಳನ್ನು ಓದಲಾಗುತ್ತಿದೆ…",
+    "cmDl": "ಮೊದಲ ಬಳಕೆಯಲ್ಲಿ ಸಣ್ಣ ಭಾಷಾ ಪ್ಯಾಕ್ ಡೌನ್‌ಲೋಡ್ ಆಗುತ್ತದೆ, ನಂತರ ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಕೆಲಸ ಮಾಡುತ್ತದೆ.",
+    "cmNone": "ಅಕ್ಷರಗಳು ಸಿಗಲಿಲ್ಲ. ಹತ್ತಿರದ, ಸ್ಪಷ್ಟ ಫೋಟೋ ತೆಗೆಯಿರಿ.",
+    "cmTap": "ಕೇಳಲು ಒಂದು ಪದವನ್ನು ಒತ್ತಿ.",
+    "cmSave": "ನನ್ನ ಪದಗಳಿಗೆ ಸೇರಿಸಿ",
+    "cmSaved": "ಉಳಿಸಲಾಗಿದೆ",
+    "cmFail": "ಚಿತ್ರವನ್ನು ಓದಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+    "drLede": "ದೊಡ್ಡ ಬಟನ್, ಲಾಕ್ ಸ್ಕ್ರೀನ್ ನಿಯಂತ್ರಣಗಳೊಂದಿಗೆ ಕೈ ಬಳಸದೆ ಅಭ್ಯಾಸ.",
+    "drSafe": "ಕಣ್ಣು ರಸ್ತೆಯ ಮೇಲಿರಲಿ: ಈ ಮೋಡ್ ಆಡಿಯೋ ಮಾತ್ರ ಪ್ಲೇ ಮಾಡುತ್ತದೆ.",
+    "drPlay": "ಪ್ಲೇ",
+    "drPause": "ನಿಲ್ಲಿಸಿ",
+    "drNext": "ಮುಂದೆ",
+    "drPrev": "ಹಿಂದೆ",
+    "twLadder": "ವೇಗದ ಏಣಿ",
+    "prStory": "ಕಥೆ",
+    "wkH": "ಈ ವಾರ",
+    "wkSave": "ಚಿತ್ರ ಉಳಿಸಿ",
+    "wkWords": "ಪದಗಳ ಪುನರಾವರ್ತನೆ",
+    "wkDays": "ದಿನಗಳ ಅಭ್ಯಾಸ",
+    "wkStreak": "ದಿನಗಳ ಸರಣಿ",
+    "frz": "ಸ್ಟ್ರೀಕ್ ಫ್ರೀಜ್ ಬಳಕೆಯಾಯಿತು. ನಿಮ್ಮ ಸ್ಟ್ರೀಕ್ ಸುರಕ್ಷಿತ.",
+    "frzHave": "ಸ್ಟ್ರೀಕ್ ಫ್ರೀಜ್‌ಗಳು: {n}",
+    "lvUp": "ಹಂತ ತೆರೆಯಿತು!",
+    "pwa_install": "ಆ್ಯಪ್ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ",
+    "pwa_ios": "iPhone ನಲ್ಲಿ: ಶೇರ್ ಒತ್ತಿ, 'ಹೋಮ್ ಸ್ಕ್ರೀನ್‌ಗೆ ಸೇರಿಸಿ' ಆಯ್ಕೆಮಾಡಿ.",
+    "pwa_update": "ಹೊಸ ಆವೃತ್ತಿ ಸಿದ್ಧವಾಗಿದೆ.",
+    "pwa_reload": "ರೀಲೋಡ್",
+    "pwa_done": "ಇನ್‌ಸ್ಟಾಲ್ ಆಯಿತು. ಹೋಮ್ ಸ್ಕ್ರೀನ್‌ನಿಂದ ತೆರೆಯಿರಿ.",
     "skip": "ವಿಷಯಕ್ಕೆ ಹೋಗಿ",
     "settings": "ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
     "part": "EknathaLabs ನ ಭಾಗ",
@@ -4100,6 +4306,53 @@
     "ms_sub_c": "ಪ್ರತಿ ಅಂಕವೂ ನಿಮ್ಮ ಸಾಧನದಲ್ಲೇ ಇರುತ್ತದೆ."
   };
   I.ta = {
+    "pk_job": "வேலை நேர்காணல்",
+    "pk_bank": "வங்கி, அடையாளம்",
+    "pk_rent": "வாடகை, வீடு",
+    "pk_school": "பள்ளி",
+    "pk_phone": "தொலைபேசி அழைப்புகள்",
+    "pk_fest": "பண்டிகைகள்",
+    "nav_bridge": "பாலம்",
+    "nav_camera": "கேமரா",
+    "nav_drive": "கார் முறை",
+    "cBridge": "இந்திய மொழிகளில் சொற்கள் எப்படி தொடர்புடையவை என்று பாருங்கள்.",
+    "cCamera": "கேமரா மூலம் பலகைகள், மெனுக்களை ஆஃப்லைனில் படியுங்கள்.",
+    "cDrive": "பெரிய பொத்தான்களுடன் கை இல்லாமல் ஒலிப் பயிற்சி.",
+    "brLede": "உங்களுக்குத் தெரிந்த மொழியைத் தேர்ந்தெடுங்கள். ஏற்கனவே அடையாளம் தெரியும் சொற்கள் ஒளிரும்.",
+    "brScore": "{m} சொற்களில் {n} சொற்கள் உங்களுக்குத் தெரியும்.",
+    "brIA": "இந்தோ-ஆரியம்",
+    "brDR": "திராவிடம்",
+    "cmLede": "பலகை, மெனு அல்லது லேபிளைக் காட்டுங்கள். எழுத்துகள் உங்கள் தொலைபேசியிலேயே படிக்கப்படும்; புகைப்படம் வெளியே செல்லாது.",
+    "cmTake": "புகைப்படம் எடுக்க",
+    "cmChoose": "படத்தைத் தேர்ந்தெடுக்க",
+    "cmWait": "எழுத்துகளைப் படிக்கிறது…",
+    "cmDl": "முதல் முறை சிறிய மொழித் தொகுப்பு பதிவிறங்கும், பிறகு ஆஃப்லைனில் இயங்கும்.",
+    "cmNone": "எழுத்துகள் கிடைக்கவில்லை. அருகில் தெளிவாகப் படம் எடுங்கள்.",
+    "cmTap": "கேட்க ஒரு சொல்லைத் தொடுங்கள்.",
+    "cmSave": "என் சொற்களில் சேர்",
+    "cmSaved": "சேமிக்கப்பட்டது",
+    "cmFail": "படத்தைப் படிக்க முடியவில்லை. மீண்டும் முயலுங்கள்.",
+    "drLede": "பெரிய பொத்தான்கள், பூட்டுத் திரைக் கட்டுப்பாடுகளுடன் கை இல்லாமல் பயிற்சி.",
+    "drSafe": "கண்கள் சாலையில் இருக்கட்டும்: இந்த முறை ஒலியை மட்டுமே இயக்கும்.",
+    "drPlay": "இயக்கு",
+    "drPause": "நிறுத்து",
+    "drNext": "அடுத்து",
+    "drPrev": "பின்",
+    "twLadder": "வேகப் படிகள்",
+    "prStory": "கதை",
+    "wkH": "இந்த வாரம்",
+    "wkSave": "படத்தைச் சேமி",
+    "wkWords": "சொற்கள் மீள்பார்வை",
+    "wkDays": "நாட்கள் பயிற்சி",
+    "wkStreak": "நாள் தொடர்",
+    "frz": "தொடர் பாதுகாப்பு பயன்படுத்தப்பட்டது. உங்கள் தொடர் பாதுகாப்பாக உள்ளது.",
+    "frzHave": "தொடர் பாதுகாப்புகள்: {n}",
+    "lvUp": "நிலை திறக்கப்பட்டது!",
+    "pwa_install": "ஆப்பை நிறுவவும்",
+    "pwa_ios": "iPhone-ல்: பகிர் என்பதைத் தட்டி, 'முகப்புத் திரையில் சேர்' என்பதைத் தேர்ந்தெடுக்கவும்.",
+    "pwa_update": "புதிய பதிப்பு தயார்.",
+    "pwa_reload": "மீண்டும் ஏற்று",
+    "pwa_done": "நிறுவப்பட்டது. முகப்புத் திரையிலிருந்து திறக்கவும்.",
     "skip": "உள்ளடக்கத்துக்குச் செல்லவும்",
     "settings": "அமைப்புகள்",
     "part": "EknathaLabs இன் பகுதி",
@@ -4926,6 +5179,53 @@
     "ms_sub_c": "ஒவ்வொரு புள்ளியும் உங்கள் சாதனத்தில் மட்டுமே இருக்கும்."
   };
   I.ml = {
+    "pk_job": "ജോലി അഭിമുഖം",
+    "pk_bank": "ബാങ്കും തിരിച്ചറിയലും",
+    "pk_rent": "വാടകയും വീടും",
+    "pk_school": "സ്കൂൾ",
+    "pk_phone": "ഫോൺ വിളികൾ",
+    "pk_fest": "ഉത്സവങ്ങൾ",
+    "nav_bridge": "പാലം",
+    "nav_camera": "ക്യാമറ",
+    "nav_drive": "കാർ മോഡ്",
+    "cBridge": "ഇന്ത്യൻ ഭാഷകളിലെ വാക്കുകൾ എങ്ങനെ ബന്ധപ്പെട്ടിരിക്കുന്നു എന്ന് കാണുക.",
+    "cCamera": "ക്യാമറ ഉപയോഗിച്ച് ബോർഡുകളും മെനുവും ഓഫ്‌ലൈനിൽ വായിക്കുക.",
+    "cDrive": "വലിയ ബട്ടണുകളോടെ കൈ ഉപയോഗിക്കാതെ ഓഡിയോ പരിശീലനം.",
+    "brLede": "നിങ്ങൾക്ക് അറിയാവുന്ന ഭാഷ തിരഞ്ഞെടുക്കൂ. നിങ്ങൾ ഇതിനകം തിരിച്ചറിയുന്ന വാക്കുകൾ തിളങ്ങും.",
+    "brScore": "{m} വാക്കുകളിൽ {n} എണ്ണം നിങ്ങൾ തിരിച്ചറിയുന്നു.",
+    "brIA": "ഇന്തോ-ആര്യൻ",
+    "brDR": "ദ്രാവിഡം",
+    "cmLede": "ബോർഡ്, മെനു അല്ലെങ്കിൽ ലേബലിലേക്ക് ക്യാമറ പിടിക്കൂ. അക്ഷരങ്ങൾ നിങ്ങളുടെ ഫോണിൽ തന്നെ വായിക്കുന്നു; ഫോട്ടോ പുറത്തേക്ക് പോകില്ല.",
+    "cmTake": "ഫോട്ടോ എടുക്കൂ",
+    "cmChoose": "ചിത്രം തിരഞ്ഞെടുക്കൂ",
+    "cmWait": "അക്ഷരങ്ങൾ വായിക്കുന്നു…",
+    "cmDl": "ആദ്യ ഉപയോഗത്തിൽ ചെറിയ ഭാഷാ പാക്ക് ഡൗൺലോഡ് ആകും, പിന്നെ ഓഫ്‌ലൈനിൽ പ്രവർത്തിക്കും.",
+    "cmNone": "അക്ഷരങ്ങൾ കണ്ടില്ല. അടുത്തുനിന്ന് വ്യക്തമായ ഫോട്ടോ എടുക്കൂ.",
+    "cmTap": "കേൾക്കാൻ ഒരു വാക്കിൽ തൊടൂ.",
+    "cmSave": "എന്റെ വാക്കുകളിൽ ചേർക്കൂ",
+    "cmSaved": "സേവ് ചെയ്തു",
+    "cmFail": "ചിത്രം വായിക്കാനായില്ല. വീണ്ടും ശ്രമിക്കൂ.",
+    "drLede": "വലിയ ബട്ടണുകളും ലോക്ക് സ്ക്രീൻ നിയന്ത്രണങ്ങളുമായി കൈ ഉപയോഗിക്കാതെ പരിശീലനം.",
+    "drSafe": "കണ്ണ് റോഡിൽ വയ്ക്കൂ: ഈ മോഡ് ഓഡിയോ മാത്രമേ പ്ലേ ചെയ്യൂ.",
+    "drPlay": "പ്ലേ",
+    "drPause": "നിർത്തൂ",
+    "drNext": "അടുത്തത്",
+    "drPrev": "പിന്നോട്ട്",
+    "twLadder": "വേഗതയുടെ പടികൾ",
+    "prStory": "കഥ",
+    "wkH": "ഈ ആഴ്ച",
+    "wkSave": "ചിത്രം സേവ് ചെയ്യൂ",
+    "wkWords": "വാക്കുകൾ പുനരവലോകനം",
+    "wkDays": "ദിവസം പരിശീലനം",
+    "wkStreak": "ദിവസ പരമ്പര",
+    "frz": "സ്ട്രീക്ക് ഫ്രീസ് ഉപയോഗിച്ചു. നിങ്ങളുടെ സ്ട്രീക്ക് സുരക്ഷിതം.",
+    "frzHave": "സ്ട്രീക്ക് ഫ്രീസുകൾ: {n}",
+    "lvUp": "ഘട്ടം തുറന്നു!",
+    "pwa_install": "ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യുക",
+    "pwa_ios": "iPhone-ൽ: ഷെയർ അമർത്തി 'ഹോം സ്ക്രീനിലേക്ക് ചേർക്കുക' തിരഞ്ഞെടുക്കുക.",
+    "pwa_update": "പുതിയ പതിപ്പ് തയ്യാറാണ്.",
+    "pwa_reload": "റീലോഡ്",
+    "pwa_done": "ഇൻസ്റ്റാൾ ആയി. ഹോം സ്ക്രീനിൽ നിന്ന് തുറക്കുക.",
     "skip": "ഉള്ളടക്കത്തിലേക്ക് പോകുക",
     "settings": "ക്രമീകരണങ്ങൾ",
     "part": "EknathaLabs ന്റെ ഭാഗം",
@@ -5752,6 +6052,53 @@
     "ms_sub_c": "ഓരോ പോയിന്റും നിങ്ങളുടെ ഉപകരണത്തിൽ മാത്രമാണ്."
   };
   I.bn = {
+    "pk_job": "চাকরির ইন্টারভিউ",
+    "pk_bank": "ব্যাংক ও পরিচয়",
+    "pk_rent": "ভাড়া ও বাড়ি",
+    "pk_school": "স্কুল",
+    "pk_phone": "ফোন কল",
+    "pk_fest": "উৎসব",
+    "nav_bridge": "সেতু",
+    "nav_camera": "ক্যামেরা",
+    "nav_drive": "গাড়ি মোড",
+    "cBridge": "দেখুন ভারতীয় ভাষায় শব্দগুলো কীভাবে সম্পর্কিত।",
+    "cCamera": "ক্যামেরায় সাইনবোর্ড ও মেনু পড়ুন, অফলাইনে।",
+    "cDrive": "বড় বোতামসহ হাত না লাগিয়ে অডিও অনুশীলন।",
+    "brLede": "আপনার জানা ভাষা বেছে নিন। যে শব্দ আপনি আগেই চেনেন সেগুলো জ্বলে উঠবে।",
+    "brScore": "{m}টি শব্দের মধ্যে {n}টি আপনি চেনেন।",
+    "brIA": "ইন্দো-আর্য",
+    "brDR": "দ্রাবিড়",
+    "cmLede": "সাইনবোর্ড, মেনু বা লেবেলের দিকে ক্যামেরা ধরুন। লেখা আপনার ফোনেই পড়া হয়; ছবি কোথাও যায় না।",
+    "cmTake": "ছবি তুলুন",
+    "cmChoose": "ছবি বেছে নিন",
+    "cmWait": "লেখা পড়া হচ্ছে…",
+    "cmDl": "প্রথমবার একটি ছোট ভাষা প্যাক নামবে, তারপর অফলাইনে চলবে।",
+    "cmNone": "কোনো লেখা পাওয়া যায়নি। কাছ থেকে পরিষ্কার ছবি তুলুন।",
+    "cmTap": "শুনতে একটি শব্দ ছুঁয়ে দিন।",
+    "cmSave": "আমার শব্দে যোগ করুন",
+    "cmSaved": "সংরক্ষিত",
+    "cmFail": "ছবি পড়া গেল না। আবার চেষ্টা করুন।",
+    "drLede": "বড় বোতাম ও লক স্ক্রিন নিয়ন্ত্রণসহ হাত না লাগিয়ে অনুশীলন।",
+    "drSafe": "চোখ রাস্তায় রাখুন: এই মোডে শুধু অডিও চলে।",
+    "drPlay": "চালান",
+    "drPause": "থামান",
+    "drNext": "পরের",
+    "drPrev": "আগের",
+    "twLadder": "গতির সিঁড়ি",
+    "prStory": "গল্প",
+    "wkH": "এই সপ্তাহ",
+    "wkSave": "ছবি সংরক্ষণ",
+    "wkWords": "শব্দ পুনরালোচনা",
+    "wkDays": "দিন অনুশীলন",
+    "wkStreak": "দিনের ধারা",
+    "frz": "স্ট্রিক ফ্রিজ ব্যবহার হয়েছে। আপনার স্ট্রিক নিরাপদ।",
+    "frzHave": "স্ট্রিক ফ্রিজ: {n}",
+    "lvUp": "ধাপ খুলে গেছে!",
+    "pwa_install": "অ্যাপ ইনস্টল করুন",
+    "pwa_ios": "iPhone-এ: শেয়ার চেপে 'হোম স্ক্রিনে যোগ করুন' বেছে নিন।",
+    "pwa_update": "নতুন সংস্করণ প্রস্তুত।",
+    "pwa_reload": "রিলোড",
+    "pwa_done": "ইনস্টল হয়েছে। হোম স্ক্রিন থেকে খুলুন।",
     "skip": "মূল বিষয়ে যান",
     "settings": "সেটিংস",
     "part": "EknathaLabs-এর অংশ",
@@ -6578,6 +6925,53 @@
     "ms_sub_c": "প্রতিটি পয়েন্ট শুধু আপনার ডিভাইসেই থাকে।"
   };
   I.mr = {
+    "pk_job": "नोकरीची मुलाखत",
+    "pk_bank": "बँक आणि ओळख",
+    "pk_rent": "भाडे आणि घर",
+    "pk_school": "शाळा",
+    "pk_phone": "फोन कॉल",
+    "pk_fest": "सण",
+    "nav_bridge": "सेतू",
+    "nav_camera": "कॅमेरा",
+    "nav_drive": "कार मोड",
+    "cBridge": "भारतीय भाषांमध्ये शब्द कसे जोडलेले आहेत ते पाहा.",
+    "cCamera": "कॅमेऱ्याने पाट्या आणि मेनू वाचा, ऑफलाइन.",
+    "cDrive": "मोठ्या बटणांसह हात न लावता ऑडिओ सराव.",
+    "brLede": "तुम्हाला येणारी भाषा निवडा. तुम्ही आधीच ओळखता ते शब्द उजळतील.",
+    "brScore": "{m} पैकी {n} शब्द तुम्ही ओळखता.",
+    "brIA": "इंडो-आर्य",
+    "brDR": "द्रविड",
+    "cmLede": "पाटी, मेनू किंवा लेबलकडे कॅमेरा धरा. मजकूर तुमच्या फोनवरच वाचला जातो; फोटो कुठेही जात नाही.",
+    "cmTake": "फोटो काढा",
+    "cmChoose": "चित्र निवडा",
+    "cmWait": "मजकूर वाचत आहे…",
+    "cmDl": "पहिल्या वेळी छोटे भाषा पॅक डाउनलोड होते, मग ऑफलाइन चालते.",
+    "cmNone": "मजकूर सापडला नाही. जवळून, स्पष्ट फोटो काढा.",
+    "cmTap": "ऐकण्यासाठी शब्दाला स्पर्श करा.",
+    "cmSave": "माझ्या शब्दांत जोडा",
+    "cmSaved": "जतन केले",
+    "cmFail": "चित्र वाचता आले नाही. पुन्हा प्रयत्न करा.",
+    "drLede": "मोठी बटणे आणि लॉक स्क्रीन नियंत्रणांसह हात न लावता सराव.",
+    "drSafe": "नजर रस्त्यावर ठेवा: हा मोड फक्त ऑडिओ वाजवतो.",
+    "drPlay": "वाजवा",
+    "drPause": "थांबवा",
+    "drNext": "पुढे",
+    "drPrev": "मागे",
+    "twLadder": "वेगाची शिडी",
+    "prStory": "गोष्ट",
+    "wkH": "हा आठवडा",
+    "wkSave": "चित्र जतन करा",
+    "wkWords": "शब्द उजळणी",
+    "wkDays": "दिवस सराव",
+    "wkStreak": "दिवसांची मालिका",
+    "frz": "स्ट्रीक फ्रीझ वापरले. तुमची स्ट्रीक सुरक्षित आहे.",
+    "frzHave": "स्ट्रीक फ्रीझ: {n}",
+    "lvUp": "टप्पा उघडला!",
+    "pwa_install": "अ‍ॅप इन्स्टॉल करा",
+    "pwa_ios": "iPhone वर: शेअर दाबा, मग 'होम स्क्रीनवर जोडा' निवडा.",
+    "pwa_update": "नवी आवृत्ती तयार आहे.",
+    "pwa_reload": "रीलोड",
+    "pwa_done": "इन्स्टॉल झाले. होम स्क्रीनवरून उघडा.",
     "skip": "मुख्य मजकुराकडे जा",
     "settings": "सेटिंग्ज",
     "part": "EknathaLabs चा भाग",
@@ -7404,6 +7798,53 @@
     "ms_sub_c": "प्रत्येक गुण फक्त तुमच्या डिव्हाइसवर राहतो."
   };
   I.ko = {
+    "pk_job": "취업 면접",
+    "pk_bank": "은행과 신분증",
+    "pk_rent": "월세와 집",
+    "pk_school": "학교",
+    "pk_phone": "전화 통화",
+    "pk_fest": "명절",
+    "nav_bridge": "연결 표",
+    "nav_camera": "카메라",
+    "nav_drive": "차량 모드",
+    "cBridge": "인도 언어들의 단어가 어떻게 이어지는지 보세요.",
+    "cCamera": "카메라로 간판과 메뉴를 오프라인으로 읽어요.",
+    "cDrive": "큰 버튼으로 손 없이 하는 오디오 연습.",
+    "brLede": "아는 언어를 고르세요. 이미 알아보는 단어가 빛납니다.",
+    "brScore": "{m}개 중 {n}개를 알아봅니다.",
+    "brIA": "인도·아리아어",
+    "brDR": "드라비다어",
+    "cmLede": "간판, 메뉴, 라벨을 비추세요. 글자는 휴대폰에서만 읽고 사진은 밖으로 나가지 않습니다.",
+    "cmTake": "사진 찍기",
+    "cmChoose": "사진 고르기",
+    "cmWait": "글자를 읽는 중…",
+    "cmDl": "처음에는 작은 언어 팩을 내려받고, 그다음부터는 오프라인으로 작동합니다.",
+    "cmNone": "글자를 찾지 못했어요. 더 가까이서 선명하게 찍어 보세요.",
+    "cmTap": "단어를 누르면 들을 수 있어요.",
+    "cmSave": "내 단어에 추가",
+    "cmSaved": "저장됨",
+    "cmFail": "사진을 읽지 못했어요. 다시 시도하세요.",
+    "drLede": "큰 버튼과 잠금 화면 컨트롤로 손 없이 연습합니다.",
+    "drSafe": "시선은 도로에: 이 모드는 소리만 재생합니다.",
+    "drPlay": "재생",
+    "drPause": "일시정지",
+    "drNext": "다음",
+    "drPrev": "이전",
+    "twLadder": "속도 사다리",
+    "prStory": "이야기",
+    "wkH": "이번 주",
+    "wkSave": "그림 저장",
+    "wkWords": "복습한 단어",
+    "wkDays": "연습한 날",
+    "wkStreak": "연속 일수",
+    "frz": "연속 보호권을 썼어요. 연속 기록이 안전합니다.",
+    "frzHave": "연속 보호권: {n}",
+    "lvUp": "단계 열림!",
+    "pwa_install": "앱 설치",
+    "pwa_ios": "iPhone: 공유를 누른 뒤 '홈 화면에 추가'를 선택하세요.",
+    "pwa_update": "새 버전이 준비되었습니다.",
+    "pwa_reload": "새로고침",
+    "pwa_done": "설치되었습니다. 홈 화면에서 여세요.",
     "skip": "본문으로 건너뛰기",
     "settings": "설정",
     "part": "EknathaLabs의 일부",
@@ -8230,6 +8671,53 @@
     "ms_sub_c": "모든 점수는 이 기기에만 저장돼요."
   };
   I.es = {
+    "pk_job": "Entrevista de trabajo",
+    "pk_bank": "Banco e identificación",
+    "pk_rent": "Alquiler y hogar",
+    "pk_school": "Escuela",
+    "pk_phone": "Llamadas",
+    "pk_fest": "Fiestas",
+    "nav_bridge": "Puente",
+    "nav_camera": "Cámara",
+    "nav_drive": "Modo coche",
+    "cBridge": "Mira cómo se relacionan las palabras entre idiomas de la India.",
+    "cCamera": "Lee carteles y menús con la cámara, sin conexión.",
+    "cDrive": "Práctica de audio con manos libres y botones grandes.",
+    "brLede": "Elige un idioma que conozcas. Las palabras que ya reconoces brillan.",
+    "brScore": "Reconoces {n} de {m} palabras.",
+    "brIA": "Indoario",
+    "brDR": "Dravídico",
+    "cmLede": "Apunta a un cartel, menú o etiqueta. El texto se lee en tu dispositivo; la foto nunca sale de él.",
+    "cmTake": "Hacer una foto",
+    "cmChoose": "Elegir una imagen",
+    "cmWait": "Leyendo el texto…",
+    "cmDl": "La primera vez se descarga un pequeño paquete de idioma; después funciona sin conexión.",
+    "cmNone": "No se encontró texto. Prueba con una foto más cercana y nítida.",
+    "cmTap": "Toca una palabra para oírla.",
+    "cmSave": "Añadir a mis palabras",
+    "cmSaved": "Guardada",
+    "cmFail": "No se pudo leer la imagen. Inténtalo de nuevo.",
+    "drLede": "Práctica con manos libres, botones grandes y controles en la pantalla de bloqueo.",
+    "drSafe": "Ojos en la carretera: este modo solo reproduce audio.",
+    "drPlay": "Reproducir",
+    "drPause": "Pausa",
+    "drNext": "Siguiente",
+    "drPrev": "Atrás",
+    "twLadder": "Escalera de velocidad",
+    "prStory": "Historia",
+    "wkH": "Esta semana",
+    "wkSave": "Guardar imagen",
+    "wkWords": "palabras repasadas",
+    "wkDays": "días practicados",
+    "wkStreak": "días seguidos",
+    "frz": "Se usó una congelación de racha. Tu racha está a salvo.",
+    "frzHave": "Congelaciones de racha: {n}",
+    "lvUp": "¡Etapa desbloqueada!",
+    "pwa_install": "Instalar app",
+    "pwa_ios": "En iPhone: toca Compartir y luego Añadir a pantalla de inicio.",
+    "pwa_update": "Hay una versión nueva.",
+    "pwa_reload": "Recargar",
+    "pwa_done": "Instalada. Ábrela desde tu pantalla de inicio.",
     "skip": "Saltar al contenido",
     "settings": "Ajustes",
     "part": "Parte de EknathaLabs",
@@ -9056,6 +9544,53 @@
     "ms_sub_c": "Cada punto se guarda solo en tu dispositivo."
   };
   I.de = {
+    "pk_job": "Vorstellungsgespräch",
+    "pk_bank": "Bank und Ausweis",
+    "pk_rent": "Miete und Wohnen",
+    "pk_school": "Schule",
+    "pk_phone": "Telefonate",
+    "pk_fest": "Feste",
+    "nav_bridge": "Brücke",
+    "nav_camera": "Kamera",
+    "nav_drive": "Auto-Modus",
+    "cBridge": "Sieh, wie Wörter in indischen Sprachen zusammenhängen.",
+    "cCamera": "Lies Schilder und Speisekarten mit der Kamera, offline.",
+    "cDrive": "Freihändig üben mit großen Tasten.",
+    "brLede": "Wähle eine Sprache, die du kennst. Wörter, die du schon erkennst, leuchten.",
+    "brScore": "Du erkennst {n} von {m} Wörtern.",
+    "brIA": "Indoarisch",
+    "brDR": "Dravidisch",
+    "cmLede": "Richte die Kamera auf ein Schild, eine Karte oder ein Etikett. Der Text wird auf deinem Gerät gelesen; das Foto verlässt es nie.",
+    "cmTake": "Foto aufnehmen",
+    "cmChoose": "Bild auswählen",
+    "cmWait": "Text wird gelesen…",
+    "cmDl": "Beim ersten Mal wird ein kleines Sprachpaket geladen, danach funktioniert es offline.",
+    "cmNone": "Kein Text gefunden. Versuche ein näheres, schärferes Foto.",
+    "cmTap": "Tippe auf ein Wort, um es zu hören.",
+    "cmSave": "Zu meinen Wörtern",
+    "cmSaved": "Gespeichert",
+    "cmFail": "Das Bild konnte nicht gelesen werden. Versuche es erneut.",
+    "drLede": "Freihändig üben, mit großen Tasten und Steuerung auf dem Sperrbildschirm.",
+    "drSafe": "Augen auf die Straße: Dieser Modus spielt nur Audio.",
+    "drPlay": "Abspielen",
+    "drPause": "Pause",
+    "drNext": "Weiter",
+    "drPrev": "Zurück",
+    "twLadder": "Tempo-Leiter",
+    "prStory": "Geschichte",
+    "wkH": "Diese Woche",
+    "wkSave": "Bild speichern",
+    "wkWords": "Wörter wiederholt",
+    "wkDays": "Tage geübt",
+    "wkStreak": "Tage in Folge",
+    "frz": "Serien-Schutz verwendet. Deine Serie ist sicher.",
+    "frzHave": "Serien-Schutz: {n}",
+    "lvUp": "Stufe freigeschaltet!",
+    "pwa_install": "App installieren",
+    "pwa_ios": "Auf dem iPhone: Teilen tippen, dann „Zum Home-Bildschirm“.",
+    "pwa_update": "Eine neue Version ist bereit.",
+    "pwa_reload": "Neu laden",
+    "pwa_done": "Installiert. Öffne die App vom Home-Bildschirm.",
     "skip": "Zum Inhalt springen",
     "settings": "Einstellungen",
     "part": "Teil von EknathaLabs",
@@ -9882,6 +10417,53 @@
     "ms_sub_c": "Jeder Punkt bleibt nur auf deinem Gerät."
   };
   I.fr = {
+    "pk_job": "Entretien d'embauche",
+    "pk_bank": "Banque et identité",
+    "pk_rent": "Loyer et logement",
+    "pk_school": "École",
+    "pk_phone": "Appels",
+    "pk_fest": "Fêtes",
+    "nav_bridge": "Passerelle",
+    "nav_camera": "Caméra",
+    "nav_drive": "Mode voiture",
+    "cBridge": "Voyez comment les mots se ressemblent entre langues indiennes.",
+    "cCamera": "Lisez panneaux et menus avec la caméra, hors ligne.",
+    "cDrive": "Pratique audio mains libres, avec de gros boutons.",
+    "brLede": "Choisissez une langue que vous connaissez. Les mots que vous reconnaissez déjà s'illuminent.",
+    "brScore": "Vous reconnaissez {n} mots sur {m}.",
+    "brIA": "Indo-aryen",
+    "brDR": "Dravidien",
+    "cmLede": "Visez un panneau, un menu ou une étiquette. Le texte est lu sur votre appareil ; la photo n'en sort jamais.",
+    "cmTake": "Prendre une photo",
+    "cmChoose": "Choisir une image",
+    "cmWait": "Lecture du texte…",
+    "cmDl": "La première fois, un petit pack de langue est téléchargé ; ensuite, cela fonctionne hors ligne.",
+    "cmNone": "Aucun texte trouvé. Essayez une photo plus proche et plus nette.",
+    "cmTap": "Touchez un mot pour l'entendre.",
+    "cmSave": "Ajouter à mes mots",
+    "cmSaved": "Enregistré",
+    "cmFail": "Impossible de lire l'image. Réessayez.",
+    "drLede": "Pratique mains libres avec de gros boutons et des commandes sur l'écran verrouillé.",
+    "drSafe": "Les yeux sur la route : ce mode ne joue que de l'audio.",
+    "drPlay": "Lecture",
+    "drPause": "Pause",
+    "drNext": "Suivant",
+    "drPrev": "Retour",
+    "twLadder": "Échelle de vitesse",
+    "prStory": "Histoire",
+    "wkH": "Cette semaine",
+    "wkSave": "Enregistrer l'image",
+    "wkWords": "mots révisés",
+    "wkDays": "jours pratiqués",
+    "wkStreak": "jours d'affilée",
+    "frz": "Un gel de série a été utilisé. Votre série est sauve.",
+    "frzHave": "Gels de série : {n}",
+    "lvUp": "Étape débloquée !",
+    "pwa_install": "Installer l’app",
+    "pwa_ios": "Sur iPhone : touchez Partager, puis Sur l’écran d’accueil.",
+    "pwa_update": "Une nouvelle version est prête.",
+    "pwa_reload": "Recharger",
+    "pwa_done": "Installée. Ouvrez-la depuis l’écran d’accueil.",
     "skip": "Aller au contenu",
     "settings": "Réglages",
     "part": "Fait partie d’EknathaLabs",
@@ -10708,6 +11290,53 @@
     "ms_sub_c": "Chaque point reste uniquement sur votre appareil."
   };
   I.gu = {
+    "pk_job": "નોકરીનો ઇન્ટરવ્યૂ",
+    "pk_bank": "બેંક અને ઓળખ",
+    "pk_rent": "ભાડું અને ઘર",
+    "pk_school": "શાળા",
+    "pk_phone": "ફોન કોલ",
+    "pk_fest": "તહેવારો",
+    "nav_bridge": "સેતુ",
+    "nav_camera": "કેમેરા",
+    "nav_drive": "કાર મોડ",
+    "cBridge": "ભારતીય ભાષાઓમાં શબ્દો કેવી રીતે જોડાયેલા છે તે જુઓ.",
+    "cCamera": "કેમેરાથી બોર્ડ અને મેનુ વાંચો, ઑફલાઇન.",
+    "cDrive": "મોટા બટનો સાથે હાથ વિના ઑડિયો અભ્યાસ.",
+    "brLede": "તમે જાણો છો તે ભાષા પસંદ કરો. તમે પહેલેથી ઓળખો છો તે શબ્દો ઝળકશે.",
+    "brScore": "{m} માંથી {n} શબ્દો તમે ઓળખો છો.",
+    "brIA": "ઇન્ડો-આર્યન",
+    "brDR": "દ્રવિડ",
+    "cmLede": "બોર્ડ, મેનુ કે લેબલ તરફ કેમેરા રાખો. લખાણ તમારા ફોનમાં જ વંચાય છે; ફોટો ક્યાંય જતો નથી.",
+    "cmTake": "ફોટો લો",
+    "cmChoose": "ચિત્ર પસંદ કરો",
+    "cmWait": "લખાણ વંચાય છે…",
+    "cmDl": "પહેલી વાર નાનું ભાષા પેક ડાઉનલોડ થાય છે, પછી ઑફલાઇન ચાલે છે.",
+    "cmNone": "લખાણ મળ્યું નથી. નજીકથી સ્પષ્ટ ફોટો લો.",
+    "cmTap": "સાંભળવા માટે શબ્દને સ્પર્શ કરો.",
+    "cmSave": "મારા શબ્દોમાં ઉમેરો",
+    "cmSaved": "સાચવ્યું",
+    "cmFail": "ચિત્ર વાંચી શકાયું નહીં. ફરી પ્રયત્ન કરો.",
+    "drLede": "મોટા બટનો અને લૉક સ્ક્રીન નિયંત્રણો સાથે હાથ વિના અભ્યાસ.",
+    "drSafe": "નજર રસ્તા પર રાખો: આ મોડ ફક્ત ઑડિયો વગાડે છે.",
+    "drPlay": "વગાડો",
+    "drPause": "અટકાવો",
+    "drNext": "આગળ",
+    "drPrev": "પાછળ",
+    "twLadder": "ગતિની સીડી",
+    "prStory": "વાર્તા",
+    "wkH": "આ અઠવાડિયું",
+    "wkSave": "ચિત્ર સાચવો",
+    "wkWords": "શબ્દોની પુનરાવર્તના",
+    "wkDays": "દિવસ અભ્યાસ",
+    "wkStreak": "દિવસની શ્રેણી",
+    "frz": "સ્ટ્રીક ફ્રીઝ વપરાયું. તમારી સ્ટ્રીક સલામત છે.",
+    "frzHave": "સ્ટ્રીક ફ્રીઝ: {n}",
+    "lvUp": "તબક્કો ખુલ્યો!",
+    "pwa_install": "એપ ઇન્સ્ટોલ કરો",
+    "pwa_ios": "iPhone પર: શેર દબાવો, પછી 'હોમ સ્ક્રીન પર ઉમેરો' પસંદ કરો.",
+    "pwa_update": "નવું વર્ઝન તૈયાર છે.",
+    "pwa_reload": "રીલોડ",
+    "pwa_done": "ઇન્સ્ટોલ થયું. હોમ સ્ક્રીન પરથી ખોલો.",
     "skip": "મુખ્ય સામગ્રી પર જાઓ",
     "settings": "સેટિંગ્સ",
     "part": "EknathaLabs નો ભાગ",
@@ -11534,6 +12163,53 @@
     "ms_sub_c": "દરેક અંક ફક્ત તમારા ઉપકરણ પર રહે છે."
   };
   I.as = {
+    "pk_job": "চাকৰিৰ সাক্ষাৎকাৰ",
+    "pk_bank": "বেংক আৰু পৰিচয়",
+    "pk_rent": "ভাড়া আৰু ঘৰ",
+    "pk_school": "স্কুল",
+    "pk_phone": "ফোন কল",
+    "pk_fest": "উৎসৱ",
+    "nav_bridge": "সেতু",
+    "nav_camera": "কেমেৰা",
+    "nav_drive": "গাড়ী মোড",
+    "cBridge": "ভাৰতীয় ভাষাত শব্দবোৰ কেনেকৈ সম্পৰ্কিত চাওক।",
+    "cCamera": "কেমেৰাৰে বিলবোৰ্ড আৰু মেনু পঢ়ক, অফলাইনত।",
+    "cDrive": "ডাঙৰ বুটামৰ সৈতে হাত নালাগাকৈ অডিঅ' অনুশীলন।",
+    "brLede": "আপুনি জনা ভাষা বাছক। আপুনি আগৰে পৰা চিনি পোৱা শব্দবোৰ জিলিকিব।",
+    "brScore": "{m}টা শব্দৰ ভিতৰত {n}টা আপুনি চিনি পায়।",
+    "brIA": "ইণ্ডো-আৰ্য",
+    "brDR": "দ্ৰাবিড়",
+    "cmLede": "বিলবোৰ্ড, মেনু বা লেবেলৰ ফালে কেমেৰা ধৰক। লিখনি আপোনাৰ ফোনতে পঢ়া হয়; ফটো ক'তো নাযায়।",
+    "cmTake": "ফটো তোলক",
+    "cmChoose": "ছবি বাছক",
+    "cmWait": "লিখনি পঢ়া হৈছে…",
+    "cmDl": "প্ৰথমবাৰ সৰু ভাষা পেক ডাউনলোড হ'ব, তাৰ পিছত অফলাইনত চলিব।",
+    "cmNone": "কোনো লিখনি পোৱা নগ'ল। ওচৰৰ পৰা স্পষ্ট ফটো তোলক।",
+    "cmTap": "শুনিবলৈ এটা শব্দত টিপক।",
+    "cmSave": "মোৰ শব্দত যোগ কৰক",
+    "cmSaved": "সংৰক্ষিত",
+    "cmFail": "ছবি পঢ়িব নোৱাৰিলোঁ। আকৌ চেষ্টা কৰক।",
+    "drLede": "ডাঙৰ বুটাম আৰু লক স্ক্ৰীণ নিয়ন্ত্ৰণৰ সৈতে হাত নালাগাকৈ অনুশীলন।",
+    "drSafe": "চকু বাটত ৰাখক: এই মোডে কেৱল অডিঅ' বজায়।",
+    "drPlay": "বজাওক",
+    "drPause": "ৰখাওক",
+    "drNext": "পিছৰ",
+    "drPrev": "আগৰ",
+    "twLadder": "গতিৰ খটখটি",
+    "prStory": "সাধু",
+    "wkH": "এই সপ্তাহ",
+    "wkSave": "ছবি সংৰক্ষণ",
+    "wkWords": "শব্দ পুনৰালোচনা",
+    "wkDays": "দিন অনুশীলন",
+    "wkStreak": "দিনৰ শৃংখলা",
+    "frz": "ষ্ট্ৰীক ফ্ৰীজ ব্যৱহাৰ হ'ল। আপোনাৰ ষ্ট্ৰীক সুৰক্ষিত।",
+    "frzHave": "ষ্ট্ৰীক ফ্ৰীজ: {n}",
+    "lvUp": "পৰ্যায় খুলিল!",
+    "pwa_install": "এপ ইনষ্টল কৰক",
+    "pwa_ios": "iPhone ত: শ্বেয়াৰ টিপি 'হোম স্ক্ৰীনত যোগ কৰক' বাছক।",
+    "pwa_update": "নতুন সংস্কৰণ সাজু।",
+    "pwa_reload": "ৰিলোড",
+    "pwa_done": "ইনষ্টল হ'ল। হোম স্ক্ৰীনৰ পৰা খোলক।",
     "skip": "মূল বিষয়লৈ যাওক",
     "settings": "ছেটিংছ",
     "part": "EknathaLabs ৰ অংশ",
@@ -12884,6 +13560,7 @@
   }
 
   // ---------------- Proverbs and idioms
+  function story(lang, i) { var s = B.PSTORY && B.PSTORY[lang] && B.PSTORY[lang][i]; return s ? h('details', { class: 'why pr-story' }, [h('summary', { text: '📖 ' + t('prStory') }), h('p', { class: 'ph-n', text: s })]) : null; }
   var PR = { lang: null, i: 0, all: false };
   B.views.proverbs = function (app) {
     app.textContent = ''; PR.lang = PR.lang || set.focus; var lang = PR.lang, list = B.PROVERBS[lang] || [];
@@ -12893,19 +13570,30 @@
     var card = h('section', { class: 'panel saying', id: 'pr-today' }, [
       h('h2', { text: t('prToday') }), h('span', { class: 'chip', text: t(it[2] === 'i' ? 'prI' : 'prP') }),
       h('p', { class: 'ph-t big', lang: lang, text: it[0] }), r ? h('p', { class: 'ph-r', text: r }) : null,
-      h('p', { class: 'ph-n' }, [h('b', { text: t('prMeaning') + ': ' }), it[1]]), audioBtns(it[0], lang, it[1]),
+      h('p', { class: 'ph-n' }, [h('b', { text: t('prMeaning') + ': ' }), it[1]]), story(lang, today), audioBtns(it[0], lang, it[1]),
       h('div', { class: 'acts', id: 'pr-acts' }, [h('button', { type: 'button', class: 'abtn gold', id: 'pr-next', text: t('prAnother'), onclick: function () { PR.i++; B.views.proverbs(app); var n = document.getElementById('pr-next'); if (n) n.focus(); } })])]);
     app.appendChild(card); if (B.fx) B.fx.enter(card);
     card.querySelector('#pr-acts').appendChild(U.pronToggle(card, it[0], lang));
     var all = h('section', { class: 'panel' }, [h('h2', { text: t('prAll') })]);
-    list.forEach(function (x) {
-      var rr = rom(x[0], lang), row = h('div', { class: 'ph', 'data-saying': '1' }, [h('div', { class: 'ph-main' }, [h('div', { class: 'ph-t', lang: lang, text: x[0] }), rr ? h('div', { class: 'ph-r', text: rr }) : null, h('div', { class: 'ph-n', text: x[1] })])]);
+    list.forEach(function (x, ix) {
+      var rr = rom(x[0], lang), row = h('div', { class: 'ph', 'data-saying': '1' }, [h('div', { class: 'ph-main' }, [h('div', { class: 'ph-t', lang: lang, text: x[0] }), rr ? h('div', { class: 'ph-r', text: rr }) : null, h('div', { class: 'ph-n', text: x[1] }), story(lang, ix)])]);
       var a = audioBtns(x[0], lang, x[1]); a.appendChild(h('span', { class: 'chip', text: t(x[2] === 'i' ? 'prI' : 'prP') })); row.appendChild(a); all.appendChild(row);
     });
     app.appendChild(all);
   };
 
   // ---------------- Tongue twisters
+  // speed ladder: slow, normal, fast, one after the other, with the active step shown on the card
+  var LAD = 0;
+  function ladder(txt, lang, card, btn) {
+    var my = ++LAD, steps = [[0.55, 'twSlow'], [0.9, 'twNormal'], [1.2, 'twFast']], tag = card.querySelector('.tw-step');
+    if (!tag) { tag = h('span', { class: 'chip tw-step', 'aria-live': 'polite' }); card.insertBefore(tag, card.firstChild); }
+    (function go(i) {
+      if (my !== LAD || !card.isConnected) return; if (i >= steps.length) { tag.textContent = ''; return; }
+      tag.textContent = (i + 1) + '/3 · ' + t(steps[i][1]); card.setAttribute('data-step', String(i));
+      U.speak(txt, lang, function () { setTimeout(function () { go(i + 1); }, Math.round(450 * (B.grow ? B.grow.pace : 1))); }, steps[i][0], true);
+    })(0);
+  }
   var TW = { lang: null };
   B.views.twisters = function (app) {
     app.textContent = ''; TW.lang = TW.lang || set.focus; var lang = TW.lang, list = B.TWISTERS[lang] || [];
@@ -12918,6 +13606,7 @@
       [['twSlow', 0.55, '🐢'], ['twNormal', 0.9, '🔊'], ['twFast', 1.2, '⚡']].forEach(function (sp) {
         row.appendChild(h('button', { type: 'button', class: 'abtn', 'data-speed': String(sp[1]), text: sp[2] + ' ' + t(sp[0]), onclick: function () { U.speak(x[0], lang, null, sp[1], true); } }));
       });
+      row.appendChild(h('button', { type: 'button', class: 'abtn tw-ladder', text: '🪜 ' + t('twLadder'), onclick: function (ev) { ladder(x[0], lang, card, ev.currentTarget); } }));
       row.appendChild(U.pronToggle(card, x[0], lang)); card.appendChild(row); app.appendChild(card);
     });
   };
@@ -13050,21 +13739,22 @@
       rows.forEach(function (r) { ul.appendChild(h('li', null, [h('b', { text: t(r[0]) }), h('span', { text: ' · ' + (r[1] ? r[1] + ' · ' : '') + kb(size(r[2])) })])); });
       var total = KEYS.reduce(function (a, k) { return a + size(k); }, 0);
       panel.appendChild(ul); panel.appendChild(h('p', { class: 'note', id: 'pv-total', text: t('pvTotal', { n: kb(total) }) }));
-      var imp = U.file('.json,application/json', function (txt) {
+      function doImport() { U.file('.json,application/json', function (txt) {
         try {
           var d = JSON.parse(txt); if (!d || d.app !== 'bhasha') throw new Error('bad');
-          if (d.words) U.store.set('bh-words', JSON.stringify(d.words)); if (d.stats) U.store.set('bh-stats', JSON.stringify(d.stats));
-          if (d.lesson) U.store.set('bh-lesson', JSON.stringify(d.lesson)); if (d.settings) U.store.set('bh-set', JSON.stringify(d.settings));
+          var C = U.clean, sw = C.obj(d.settings), ls = C.obj(d.lesson);
+          if (d.words) U.store.set('bh-words', JSON.stringify(C.words(d.words))); if (d.stats) U.store.set('bh-stats', JSON.stringify(C.stats(d.stats)));
+          if (ls) U.store.set('bh-lesson', JSON.stringify(JSON.parse(JSON.stringify(ls, function (k, x) { return k === '__proto__' || k === 'constructor' || k === 'prototype' ? undefined : x; })))); if (sw) U.store.set('bh-set', JSON.stringify(JSON.parse(JSON.stringify(sw, function (k, x) { return k === '__proto__' || k === 'constructor' || k === 'prototype' ? undefined : x; }))));
           U.toast(t('pvImported')); setTimeout(function () { location.reload(); }, 600);
         } catch (e) { U.toast(t('pvBadFile')); }
-      }, true);
+      }, true); }
       panel.appendChild(h('div', { class: 'acts' }, [
         h('button', { type: 'button', class: 'abtn gold', id: 'pv-export', text: '⬇ ' + t('pvExport'), onclick: function () {
           var o = { app: 'bhasha', v: 2, words: [], stats: {}, lesson: {}, settings: {} };
           try { o.words = JSON.parse(raw('bh-words')) || []; o.stats = JSON.parse(raw('bh-stats')) || {}; o.lesson = JSON.parse(raw('bh-lesson')) || {}; o.settings = JSON.parse(raw('bh-set')) || {}; } catch (e) { }
           U.download('bhasha-backup.json', JSON.stringify(o, null, 1), 'application/json');
         } }),
-        h('button', { type: 'button', class: 'abtn', id: 'pv-import', text: '⬆ ' + t('pvImport'), onclick: function () { imp.click(); } }), imp,
+        h('button', { type: 'button', class: 'abtn', id: 'pv-import', text: '⬆ ' + t('pvImport'), onclick: doImport }),
         h('button', { type: 'button', class: 'abtn danger', id: 'pv-clear', text: '🗑 ' + t('pvClear'), onclick: ask })
       ]));
     }
@@ -13282,7 +13972,7 @@
       U.file('.csv,.json,.txt,text/csv,application/json', function (text, f) {
         var n = 0, add = function (w, lang, m, c, nt, st) { w = (w || '').trim(); if (!w) return; lang = (lang || '').trim() || set.focus; if (!B.allLangs().some(function (x) { return x[0] === lang; })) lang = set.focus; if (!W.get(lang, w)) n++; W.put({ w: w, lang: lang, m: m || undefined, c: c || undefined, n: nt || undefined, st: +st >= 2 ? 2 : 1 }); };
         try {
-          if (/\.json$/i.test(f.name) || text.trim()[0] === '{') { var o = JSON.parse(text); (o.words || []).forEach(function (x) { if (x && x.w && x.lang) { if (!W.get(x.lang, x.w)) n++; var e = Object.assign({}, x); delete e.id; W.put(e); } }); }
+          if (/\.json$/i.test(f.name) || text.trim()[0] === '{') { var o = JSON.parse(text); U.clean.words(o && o.words).forEach(function (e) { if (!W.get(e.lang, e.w)) n++; W.put(e); }); }
           else { var rows2 = B.parseCsv(text, /\t/.test(text.split('\n')[0]) && text.split('\n')[0].indexOf(',') < 0 ? '\t' : ','); if (rows2.length && /^word$/i.test((rows2[0][0] || '').trim())) rows2.shift(); rows2.forEach(function (r) { add(r[0], r[1], r[2], r[3], r[4], r[5]); }); }
           W.save(); U.toast(t('wdImported', { n: n })); draw();
         } catch (e) { U.toast(t('wdImportFail')); }
@@ -13332,9 +14022,12 @@
       back.appendChild(h('div', { class: 'acts' }, [h('button', { type: 'button', class: 'abtn', text: '🔊 ' + t('speak'), onclick: function () { U.speak(c.w, c.lang, null, set.rate); } })]));
       var grades = h('div', { class: 'rv-grades' });
       [[0, t('again')], [1, t('hard')], [2, t('good')], [3, t('easy')]].forEach(function (g) { grades.appendChild(h('button', { type: 'button', class: 'abtn g' + g[0], 'data-g': g[0], onclick: function () { grade(g[0]); } }, [h('span', { text: g[1] }), h('small', { text: B.srsLabel(c, g[0], Date.now()) })])); });
-      var show = h('button', { type: 'button', class: 'abtn gold wide', text: t('rvShow'), onclick: function () { V.shown = true; draw(); } });
+      var show = h('button', { type: 'button', class: 'abtn gold wide', text: t('rvShow'), onclick: function () { V.shown = true; V.flip = true; draw(); } });
       var prog = h('div', { class: 'rv-prog', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(V.total), 'aria-valuenow': String(V.done), 'aria-label': t('rvProgress') }, [h('span', { style: 'width:' + Math.round(100 * V.done / Math.max(1, V.total)) + '%' })]);
-      box.appendChild(h('div', { class: 'panel rv-card' }, [prog, h('div', { class: 'rv-count', text: (V.done + 1) + ' / ' + V.total + ' · ' + U.langNative(c.lang) }), V.shown ? h('div', null, [back, grades]) : h('div', null, [front, show])]));
+      var rvc = h('div', { class: 'panel rv-card' }, [prog, h('div', { class: 'rv-count', text: (V.done + 1) + ' / ' + V.total + ' · ' + U.langNative(c.lang) }), V.shown ? h('div', null, [back, grades]) : h('div', null, [front, show])]); box.appendChild(rvc);
+      if (V.shown && V.flip) { rvc.classList.add('rv-flip'); }
+      V.flip = false;
+      if (B.swipe) B.swipe(rvc, V.shown ? { right: function () { grade(2); }, left: function () { grade(0); }, rightLabel: t('good'), leftLabel: t('again') } : { right: function () { V.shown = true; V.flip = true; draw(); }, rightLabel: t('rvShow') });
       if (V.shown) { var gb = box.querySelector('.g2'); if (gb) gb.focus(); } else { show.focus(); }
     }
     function grade(g) {
@@ -13347,7 +14040,7 @@
       if (!document.getElementById('app') || !box.isConnected) { document.removeEventListener('keydown', kh); return; }
       if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName) || e.ctrlKey || e.metaKey) return;
       if (!V.queue[0]) return;
-      if (!V.shown && (e.key === ' ' || e.key === 'Enter') && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); V.shown = true; draw(); }
+      if (!V.shown && (e.key === ' ' || e.key === 'Enter') && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); V.shown = true; V.flip = true; draw(); }
       else if (V.shown && /^[1-4]$/.test(e.key)) { grade(+e.key - 1); }
     };
     document.addEventListener('keydown', kh);
@@ -13465,7 +14158,7 @@
       box.appendChild(h('div', { class: 'pa-score' }, [h('span', { class: 'chip', text: t('pairsScore', { a: PR.score, n: PR.n }) }), h('span', { class: 'chip', text: t('pairsStreak', { n: PR.streak }) })]));
       box.appendChild(h('h2', { text: t('pairsQ') }));
       var play = h('button', { type: 'button', class: 'abtn gold big', id: 'pa-play', text: '🔊 ' + t('pairsPlay'), onclick: function () { U.speak(p[target], lang, null, set.rate); } });
-      box.appendChild(h('div', { class: 'acts' }, [play]));
+      box.appendChild(h('div', { class: 'acts' }, [play, h('button', { type: 'button', class: 'abtn', id: 'pa-slow', 'aria-label': t('slow'), text: '🐢 ' + t('slow'), onclick: function () { U.speak(p[target], lang, null, 0.55, true); } })]));
       var res = h('p', { class: 'qz-res', 'aria-live': 'polite' }), nextBtn = h('button', { type: 'button', class: 'abtn gold', id: 'pa-next', hidden: true, text: t('next'), onclick: round });
       var opts = h('div', { class: 'pa-opts' });
       [0, 1].forEach(function (i) {
@@ -13675,7 +14368,7 @@
     var stats = h('div', { class: 'stats' }, [stat(saved, t('statWords')), stat(due, t('statDue')), stat(U.streak(), t('statStreak'))]);
     var lampBox = U.lampChip();
     app.appendChild(stats); app.appendChild(lampBox);
-    var cards = [['/journey/', '🗺', 'nav_journey', 'cJourney'], ['/audio/', '🎧', 'nav_audio', 'cAudio'], ['/roleplay/', '🎭', 'nav_roleplay', 'cRoleplay'], ['/today/', '📅', 'nav_today', 'cToday'], ['/say/', '🗣', 'nav_say', 'cSay'], ['/talk/', '💬', 'nav_talk', 'cTalk'], ['/watch/', '🎬', 'nav_watch', 'cWatch'], ['/read/', '📖', 'nav_read', 'cRead'], ['/review/', '🧠', 'nav_review', 'cReview'], ['/words/', '🗂', 'nav_words', 'cWords'], ['/scripts/', 'अ', 'nav_scripts', 'cScripts'], ['/phrases/', '📚', 'nav_phrases', 'cPhrases'], ['/kids/', '🧒', 'nav_kids', 'cKids'], ['/proverbs/', '💬', 'prH', 'cProverbs'], ['/twisters/', '👅', 'twH', 'cTwisters'], ['/stories/', '📖', 'nav_stories', 'cStories'], ['/write/', '✍', 'nav_write', 'cWrite'], ['/pairs/', '👂', 'nav_pairs', 'cPairs'], ['/tales/', '🌳', 'nav_tales', 'cTales'], ['/grammar/', '📐', 'nav_grammar', 'cGrammar'], ['/survival/', '🧳', 'nav_survival', 'cSurvival'], ['/build/', '🧩', 'nav_build', 'cBuild'], ['/manage/', '⚙', 'nav_manage', 'cManage'], ['/privacy/', '🔒', 'pvTitle', 'cPrivacy']];
+    var cards = [['/journey/', '🗺', 'nav_journey', 'cJourney'], ['/audio/', '🎧', 'nav_audio', 'cAudio'], ['/roleplay/', '🎭', 'nav_roleplay', 'cRoleplay'], ['/today/', '📅', 'nav_today', 'cToday'], ['/say/', '🗣', 'nav_say', 'cSay'], ['/talk/', '💬', 'nav_talk', 'cTalk'], ['/watch/', '🎬', 'nav_watch', 'cWatch'], ['/read/', '📖', 'nav_read', 'cRead'], ['/review/', '🧠', 'nav_review', 'cReview'], ['/words/', '🗂', 'nav_words', 'cWords'], ['/scripts/', 'अ', 'nav_scripts', 'cScripts'], ['/phrases/', '📚', 'nav_phrases', 'cPhrases'], ['/kids/', '🧒', 'nav_kids', 'cKids'], ['/proverbs/', '💬', 'prH', 'cProverbs'], ['/twisters/', '👅', 'twH', 'cTwisters'], ['/stories/', '📖', 'nav_stories', 'cStories'], ['/write/', '✍', 'nav_write', 'cWrite'], ['/pairs/', '👂', 'nav_pairs', 'cPairs'], ['/tales/', '🌳', 'nav_tales', 'cTales'], ['/grammar/', '📐', 'nav_grammar', 'cGrammar'], ['/survival/', '🧳', 'nav_survival', 'cSurvival'], ['/build/', '🧩', 'nav_build', 'cBuild'], ['/bridge/', '🌉', 'nav_bridge', 'cBridge'], ['/camera/', '📷', 'nav_camera', 'cCamera'], ['/drive/', '🚗', 'nav_drive', 'cDrive'], ['/manage/', '⚙', 'nav_manage', 'cManage'], ['/privacy/', '🔒', 'pvTitle', 'cPrivacy']];
     var grid = h('div', { class: 'cards' });
     cards.forEach(function (c) { grid.appendChild(h('a', { class: 'card', href: B.base + c[0].slice(1), onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); U.go(c[0]); } }, [h('span', { class: 'ci', 'aria-hidden': 'true', text: c[1] }), h('h2', { text: t(c[2]) }), h('p', { text: t(c[3]) }), c[0] === '/review/' && due ? h('span', { class: 'chip lr', text: t('dueCount', { n: due }) }) : null])); });
     app.appendChild(grid);
@@ -14263,6 +14956,356 @@
 })(window.B = window.B || {});
 
 ;
+/* Bhasha: more situational phrases (25, all 17 languages), six more survival packs, minimal pairs, the Pan-Indic bridge table.
+   Drafts: every line must be reviewed by native speakers (see README). Japanese readings feed the romaji display. */
+(function (B) {
+  'use strict';
+  var NL = ['te', 'hi', 'kn', 'ta', 'ml', 'bn', 'mr', 'ko', 'es', 'de', 'fr', 'gu', 'as', 'or', 'ne', 'ja'];
+  // id, category, English, then te hi kn ta ml bn mr ko es de fr gu as or ne ja
+  var NEW = [
+    ['jb-resume', 'work', 'Here is my resume.', 'ఇదిగో నా రెజ్యూమె.', 'यह मेरा बायोडेटा है।', 'ಇಗೋ ನನ್ನ ರೆಸ್ಯೂಮೆ.', 'இதோ என் ரெஸ்யூம்.', 'ഇതാ എന്റെ റെസ്യൂമെ.', 'এই যে আমার বায়োডাটা।', 'हा माझा बायोडेटा आहे.', '이것이 제 이력서입니다.', 'Aquí está mi currículum.', 'Hier ist mein Lebenslauf.', 'Voici mon CV.', 'આ મારો બાયોડેટા છે.', 'এইয়া মোৰ বায়োডাটা।', 'ଏହା ମୋର ବାୟୋଡାଟା।', 'यो मेरो बायोडाटा हो।', 'こちらが私の履歴書です。'],
+    ['jb-salary', 'work', 'What is the salary for this job?', 'ఈ ఉద్యోగానికి జీతం ఎంత?', 'इस नौकरी की तनख्वाह कितनी है?', 'ಈ ಕೆಲಸಕ್ಕೆ ಸಂಬಳ ಎಷ್ಟು?', 'இந்த வேலைக்குச் சம்பளம் எவ்வளவு?', 'ഈ ജോലിക്ക് ശമ്പളം എത്രയാണ്?', 'এই চাকরির বেতন কত?', 'या नोकरीचा पगार किती आहे?', '이 일의 급여는 얼마예요?', '¿Cuál es el sueldo de este trabajo?', 'Wie hoch ist das Gehalt für diese Stelle?', 'Quel est le salaire pour ce poste ?', 'આ નોકરીનો પગાર કેટલો છે?', 'এই চাকৰিটোৰ দৰমহা কিমান?', 'ଏହି ଚାକିରିର ଦରମା କେତେ?', 'यो जागिरको तलब कति हो?', 'この仕事の給料はいくらですか。'],
+    ['jb-thanks-chance', 'work', 'Thank you for the opportunity.', 'అవకాశం ఇచ్చినందుకు ధన్యవాదాలు.', 'मौका देने के लिए धन्यवाद।', 'ಅವಕಾಶ ನೀಡಿದ್ದಕ್ಕೆ ಧನ್ಯವಾದಗಳು.', 'வாய்ப்பு அளித்ததற்கு நன்றி.', 'അവസരം തന്നതിന് നന്ദി.', 'সুযোগ দেওয়ার জন্য ধন্যবাদ।', 'संधी दिल्याबद्दल धन्यवाद.', '기회를 주셔서 감사합니다.', 'Gracias por la oportunidad.', 'Vielen Dank für die Gelegenheit.', 'Merci pour cette opportunité.', 'તક આપવા બદલ આભાર.', 'সুযোগ দিয়াৰ বাবে ধন্যবাদ।', 'ସୁଯୋଗ ଦେଇଥିବାରୁ ଧନ୍ୟବାଦ।', 'अवसर दिनुभएकोमा धन्यवाद।', '機会をいただき、ありがとうございます。'],
+    ['bk-account', 'shop', 'I want to open an account.', 'నేను ఖాతా తెరవాలనుకుంటున్నాను.', 'मुझे खाता खुलवाना है।', 'ನಾನು ಖಾತೆ ತೆರೆಯಬೇಕು.', 'நான் ஒரு கணக்கு தொடங்க வேண்டும்.', 'എനിക്ക് ഒരു അക്കൗണ്ട് തുറക്കണം.', 'আমি একটি অ্যাকাউন্ট খুলতে চাই।', 'मला खाते उघडायचे आहे.', '계좌를 열고 싶어요.', 'Quiero abrir una cuenta.', 'Ich möchte ein Konto eröffnen.', 'Je voudrais ouvrir un compte.', 'મારે ખાતું ખોલાવવું છે.', 'মই এটা একাউণ্ট খুলিব বিচাৰো।', 'ମୁଁ ଏକ ଖାତା ଖୋଲିବାକୁ ଚାହେଁ।', 'म खाता खोल्न चाहन्छु।', '口座を開きたいです。'],
+    ['bk-docs', 'shop', 'Which documents do I need?', 'నాకు ఏ పత్రాలు కావాలి?', 'मुझे कौन से दस्तावेज़ चाहिए?', 'ನನಗೆ ಯಾವ ದಾಖಲೆಗಳು ಬೇಕು?', 'எனக்கு என்ன ஆவணங்கள் வேண்டும்?', 'എനിക്ക് ഏതൊക്കെ രേഖകൾ വേണം?', 'আমার কোন কোন কাগজপত্র লাগবে?', 'मला कोणती कागदपत्रे लागतील?', '어떤 서류가 필요해요?', '¿Qué documentos necesito?', 'Welche Unterlagen brauche ich?', 'De quels documents ai-je besoin ?', 'મને કયા દસ્તાવેજો જોઈએ?', 'মোৰ কোনবোৰ নথি-পত্ৰ লাগিব?', 'ମୋତେ କେଉଁ କାଗଜପତ୍ର ଦରକାର?', 'मलाई कुन कुन कागजात चाहिन्छ?', 'どの書類が必要ですか。'],
+    ['bk-id', 'shop', 'Here is my ID card.', 'ఇదిగో నా గుర్తింపు కార్డు.', 'यह रहा मेरा पहचान पत्र।', 'ಇಗೋ ನನ್ನ ಗುರುತಿನ ಚೀಟಿ.', 'இதோ என் அடையாள அட்டை.', 'ഇതാ എന്റെ തിരിച്ചറിയൽ കാർഡ്.', 'এই যে আমার পরিচয়পত্র।', 'हे माझे ओळखपत्र आहे.', '여기 제 신분증이에요.', 'Aquí está mi documento de identidad.', 'Hier ist mein Ausweis.', 'Voici ma carte d\'identité.', 'આ મારું ઓળખપત્ર છે.', 'এইয়া মোৰ পৰিচয়পত্ৰ।', 'ଏହା ମୋର ପରିଚୟ ପତ୍ର।', 'यो मेरो परिचयपत्र हो।', 'こちらが身分証明書です。'],
+    ['bk-form', 'shop', 'Please help me fill this form.', 'ఈ ఫారమ్ నింపడంలో సహాయం చేయండి.', 'कृपया यह फ़ॉर्म भरने में मेरी मदद कीजिए।', 'ದಯವಿಟ್ಟು ಈ ಅರ್ಜಿ ತುಂಬಲು ಸಹಾಯ ಮಾಡಿ.', 'இந்தப் படிவத்தை நிரப்ப உதவுங்கள்.', 'ഈ ഫോം പൂരിപ്പിക്കാൻ സഹായിക്കൂ.', 'দয়া করে এই ফর্মটা পূরণ করতে সাহায্য করুন।', 'कृपया हा फॉर्म भरण्यात मला मदत करा.', '이 서식을 작성하는 걸 도와주세요.', 'Por favor, ayúdeme a llenar este formulario.', 'Bitte helfen Sie mir, dieses Formular auszufüllen.', 'Pouvez-vous m\'aider à remplir ce formulaire, s\'il vous plaît ?', 'કૃપા કરીને આ ફોર્મ ભરવામાં મદદ કરો.', 'অনুগ্ৰহ কৰি এই ফৰ্মটো পূৰণ কৰাত সহায় কৰক।', 'ଦୟାକରି ଏହି ଫର୍ମ ଭରିବାରେ ମୋତେ ସାହାଯ୍ୟ କରନ୍ତୁ।', 'कृपया यो फारम भर्न मलाई मद्दत गर्नुहोस्।', 'この用紙の書き方を教えてください。'],
+    ['bk-deposit', 'shop', 'I want to deposit some money.', 'నేను కొంత డబ్బు జమ చేయాలనుకుంటున్నాను.', 'मुझे कुछ पैसे जमा करने हैं।', 'ನಾನು ಸ್ವಲ್ಪ ಹಣ ಜಮಾ ಮಾಡಬೇಕು.', 'நான் கொஞ்சம் பணம் செலுத்த வேண்டும்.', 'എനിക്ക് കുറച്ച് പണം നിക്ഷേപിക്കണം.', 'আমি কিছু টাকা জমা দিতে চাই।', 'मला काही पैसे जमा करायचे आहेत.', '돈을 입금하고 싶어요.', 'Quiero depositar algo de dinero.', 'Ich möchte etwas Geld einzahlen.', 'Je voudrais déposer de l\'argent.', 'મારે થોડા પૈસા જમા કરાવવા છે.', 'মই কিছু টকা জমা কৰিব বিচাৰো।', 'ମୁଁ କିଛି ଟଙ୍କା ଜମା କରିବାକୁ ଚାହେଁ।', 'म केही पैसा जम्मा गर्न चाहन्छु।', 'お金を預けたいです。'],
+    ['rt-flat', 'home', 'I am looking for a flat to rent.', 'నేను అద్దెకు ఫ్లాట్ కోసం చూస్తున్నాను.', 'मुझे किराये पर एक फ़्लैट चाहिए।', 'ನಾನು ಬಾಡಿಗೆಗೆ ಫ್ಲಾಟ್ ಹುಡುಕುತ್ತಿದ್ದೇನೆ.', 'நான் வாடகைக்கு ஒரு வீடு தேடுகிறேன்.', 'ഞാൻ വാടകയ്ക്ക് ഒരു ഫ്ലാറ്റ് തിരയുകയാണ്.', 'আমি ভাড়ায় একটা ফ্ল্যাট খুঁজছি।', 'मी भाड्याने फ्लॅट शोधत आहे.', '월세로 아파트를 찾고 있어요.', 'Busco un piso para alquilar.', 'Ich suche eine Wohnung zur Miete.', 'Je cherche un appartement à louer.', 'મને ભાડે ફ્લેટ જોઈએ છે.', 'মই ভাড়াত এটা ফ্লেট বিচাৰি আছো।', 'ମୁଁ ଭଡ଼ାରେ ଏକ ଫ୍ଲାଟ୍ ଖୋଜୁଛି।', 'म भाडामा फ्ल्याट खोज्दै छु।', '賃貸のアパートを探しています。'],
+    ['rt-rent-q', 'home', 'How much is the monthly rent?', 'నెలకు అద్దె ఎంత?', 'महीने का किराया कितना है?', 'ತಿಂಗಳಿಗೆ ಬಾಡಿಗೆ ಎಷ್ಟು?', 'மாத வாடகை எவ்வளவு?', 'മാസവാടക എത്രയാണ്?', 'মাসিক ভাড়া কত?', 'महिन्याचे भाडे किती आहे?', '한 달 월세가 얼마예요?', '¿Cuánto es el alquiler mensual?', 'Wie hoch ist die Monatsmiete?', 'Quel est le loyer mensuel ?', 'મહિનાનું ભાડું કેટલું છે?', 'মাহেকীয়া ভাড়া কিমান?', 'ମାସିକ ଭଡ଼ା କେତେ?', 'महिनाको भाडा कति हो?', '家賃は月いくらですか。'],
+    ['rt-deposit-q', 'home', 'How much is the deposit?', 'డిపాజిట్ ఎంత?', 'सिक्योरिटी डिपॉज़िट कितना है?', 'ಡೆಪಾಸಿಟ್ ಎಷ್ಟು?', 'முன்பணம் எவ்வளவு?', 'ഡെപ്പോസിറ്റ് എത്രയാണ്?', 'ডিপোজিট কত?', 'डिपॉझिट किती आहे?', '보증금이 얼마예요?', '¿Cuánto es el depósito?', 'Wie hoch ist die Kaution?', 'Quel est le montant de la caution ?', 'ડિપોઝિટ કેટલી છે?', 'ডিপজিট কিমান?', 'ଡିପୋଜିଟ୍ କେତେ?', 'डिपोजिट कति हो?', '敷金はいくらですか。'],
+    ['rt-agree', 'home', 'May I see the rental agreement?', 'అద్దె ఒప్పందం చూడవచ్చా?', 'क्या मुझे किराये का अनुबंध देखने को मिल सकता है?', 'ಬಾಡಿಗೆ ಒಪ್ಪಂದ ನೋಡಬಹುದೇ?', 'வாடகை ஒப்பந்தத்தைப் பார்க்கலாமா?', 'വാടക കരാർ കാണാമോ?', 'ভাড়ার চুক্তিপত্রটা দেখতে পারি?', 'भाडेकरार पाहता येईल का?', '임대 계약서를 볼 수 있을까요?', '¿Puedo ver el contrato de alquiler?', 'Darf ich den Mietvertrag sehen?', 'Puis-je voir le contrat de location ?', 'શું હું ભાડા કરાર જોઈ શકું?', 'ভাড়া চুক্তিখন চাব পাৰোনে?', 'ଭଡ଼ା ଚୁକ୍ତିନାମା ଦେଖିପାରିବି କି?', 'के म भाडा सम्झौता हेर्न सक्छु?', '賃貸契約書を見せてもらえますか。'],
+    ['rt-leak', 'home', 'The tap is leaking.', 'కొళాయి కారుతోంది.', 'नल से पानी टपक रहा है।', 'ನಲ್ಲಿ ಸೋರುತ್ತಿದೆ.', 'குழாயில் நீர் கசிகிறது.', 'പൈപ്പ് ചോരുന്നു.', 'কল থেকে পানি পড়ছে।', 'नळ गळतो आहे.', '수도꼭지에서 물이 새요.', 'El grifo gotea.', 'Der Wasserhahn tropft.', 'Le robinet fuit.', 'નળમાંથી પાણી ટપકે છે.', 'কলটোৰ পৰা পানী পৰি আছে।', 'ନଳରୁ ପାଣି ଟୋପା ଟୋପା ପଡ଼ୁଛି।', 'धाराबाट पानी चुहिरहेको छ।', '蛇口から水が漏れています。'],
+    ['pt-how', 'people', 'How is my child doing in class?', 'నా బిడ్డ చదువు ఎలా ఉంది?', 'कक्षा में मेरे बच्चे की पढ़ाई कैसी चल रही है?', 'ನನ್ನ ಮಗುವಿನ ಓದು ಹೇಗಿದೆ?', 'என் குழந்தையின் படிப்பு எப்படி இருக்கிறது?', 'എന്റെ കുട്ടിയുടെ പഠനം എങ്ങനെയുണ്ട്?', 'আমার বাচ্চার পড়াশোনা কেমন চলছে?', 'माझ्या मुलाचा अभ्यास कसा चालला आहे?', '우리 아이는 수업을 잘 따라가고 있나요?', '¿Cómo le va a mi hijo en clase?', 'Wie läuft es bei meinem Kind in der Klasse?', 'Comment va mon enfant en classe ?', 'મારા બાળકનો અભ્યાસ કેવો ચાલે છે?', 'মোৰ সন্তানৰ পঢ়াশুনা কেনেকুৱা চলিছে?', 'ମୋ ପିଲାର ପଢ଼ା କେମିତି ଚାଲିଛି?', 'मेरो बच्चाको पढाइ कस्तो चलिरहेको छ?', 'うちの子は授業でどうですか。'],
+    ['pt-well', 'people', 'Your child is doing well.', 'మీ బిడ్డ బాగా చదువుతున్నారు.', 'आपके बच्चे की पढ़ाई अच्छी चल रही है।', 'ನಿಮ್ಮ ಮಗು ಚೆನ್ನಾಗಿ ಓದುತ್ತಿದೆ.', 'உங்கள் குழந்தை நன்றாகப் படிக்கிறது.', 'നിങ്ങളുടെ കുട്ടി നന്നായി പഠിക്കുന്നു.', 'আপনার বাচ্চা ভালো করছে।', 'तुमचे मूल चांगला अभ्यास करत आहे.', '아이가 잘하고 있어요.', 'Su hijo va muy bien.', 'Ihr Kind macht das gut.', 'Votre enfant se débrouille bien.', 'તમારું બાળક સારું ભણે છે.', 'আপোনাৰ সন্তান ভালকৈ পঢ়ি আছে।', 'ଆପଣଙ୍କ ପିଲା ଭଲ ପଢ଼ୁଛି।', 'तपाईंको बच्चा राम्रो गर्दै छ।', 'お子さんはよくがんばっています。'],
+    ['pt-meet', 'people', 'When can I meet the teacher?', 'నేను ఉపాధ్యాయులను ఎప్పుడు కలవచ్చు?', 'शिक्षक से कब मुलाकात हो सकती है?', 'ನಾನು ಶಿಕ್ಷಕರನ್ನು ಯಾವಾಗ ಭೇಟಿ ಮಾಡಬಹುದು?', 'ஆசிரியரை எப்போது சந்திக்கலாம்?', 'അധ്യാപകനെ എപ്പോൾ കാണാം?', 'শিক্ষকের সঙ্গে কখন দেখা করতে পারি?', 'शिक्षकांना कधी भेटता येईल?', '선생님을 언제 만날 수 있을까요?', '¿Cuándo puedo hablar con el profesor?', 'Wann kann ich den Lehrer sprechen?', 'Quand puis-je rencontrer l\'enseignant ?', 'શિક્ષકને ક્યારે મળી શકાય?', 'শিক্ষকক কেতিয়া লগ পাব পাৰি?', 'ଶିକ୍ଷକଙ୍କୁ କେବେ ଭେଟିପାରିବି?', 'शिक्षकलाई कहिले भेट्न सकिन्छ?', '先生にはいつお会いできますか。'],
+    ['pt-absent', 'people', 'My daughter was sick and absent yesterday.', 'నా కూతురు నిన్న అనారోగ్యంతో బడికి రాలేదు.', 'मेरी बेटी कल बीमार थी, इसलिए स्कूल नहीं आई।', 'ನನ್ನ ಮಗಳು ನಿನ್ನೆ ಅನಾರೋಗ್ಯದಿಂದ ಶಾಲೆಗೆ ಬರಲಿಲ್ಲ.', 'என் மகள் நேற்று உடம்பு சரியில்லாததால் பள்ளிக்கு வரவில்லை.', 'എന്റെ മകൾ ഇന്നലെ അസുഖം കാരണം സ്കൂളിൽ വന്നില്ല.', 'আমার মেয়ে কাল অসুস্থ ছিল, তাই স্কুলে আসেনি।', 'माझी मुलगी काल आजारी होती, म्हणून शाळेत आली नाही.', '어제 딸이 아파서 결석했어요.', 'Mi hija estuvo enferma y faltó ayer.', 'Meine Tochter war gestern krank und hat gefehlt.', 'Ma fille était malade et absente hier.', 'મારી દીકરી ગઈકાલે બીમાર હતી, એટલે શાળાએ આવી નહોતી.', 'মোৰ ছোৱালী কালি অসুস্থ আছিল, সেয়েহে স্কুললৈ অহা নাই।', 'ମୋ ଝିଅ କାଲି ଅସୁସ୍ଥ ଥିଲା, ତେଣୁ ସ୍କୁଲକୁ ଆସିନଥିଲା।', 'मेरी छोरी हिजो बिरामी थिई, त्यसैले स्कूल आइन।', '昨日、娘は病気で学校を休みました。'],
+    ['ph-wrong', 'talk', 'Sorry, wrong number.', 'క్షమించండి, తప్పు నంబర్.', 'माफ़ कीजिए, गलत नंबर लग गया।', 'ಕ್ಷಮಿಸಿ, ತಪ್ಪು ನಂಬರ್.', 'மன்னிக்கவும், தவறான எண்.', 'ക്ഷമിക്കണം, നമ്പർ തെറ്റിപ്പോയി.', 'দুঃখিত, ভুল নম্বর।', 'माफ करा, चुकीचा नंबर लागला.', '죄송합니다, 잘못 걸었어요.', 'Perdón, número equivocado.', 'Entschuldigung, falsch verbunden.', 'Désolé, erreur de numéro.', 'માફ કરજો, ખોટો નંબર લાગ્યો.', 'ক্ষমা কৰিব, ভুল নম্বৰ।', 'କ୍ଷମା କରିବେ, ଭୁଲ ନମ୍ବର।', 'माफ गर्नुहोस्, गलत नम्बर लाग्यो।', 'すみません、番号を間違えました。'],
+    ['ph-line', 'talk', 'The line is not clear.', 'లైన్ స్పష్టంగా లేదు.', 'आवाज़ साफ़ नहीं आ रही है।', 'ಲೈನ್ ಸ್ಪಷ್ಟವಾಗಿಲ್ಲ.', 'அழைப்பு தெளிவாக இல்லை.', 'ലൈൻ വ്യക്തമല്ല.', 'লাইনটা পরিষ্কার নয়।', 'आवाज स्पष्ट येत नाही.', '전화가 잘 안 들려요.', 'No se oye bien.', 'Die Verbindung ist schlecht.', 'La ligne est mauvaise.', 'અવાજ સ્પષ્ટ આવતો નથી.', 'লাইনটো স্পষ্ট নহয়।', 'ଲାଇନ୍ ସ୍ପଷ୍ଟ ନାହିଁ।', 'आवाज स्पष्ट आइरहेको छैन।', '電話が聞こえにくいです。'],
+    ['ph-message', 'talk', 'Can I leave a message?', 'నేను ఒక సందేశం వదిలి వెళ్లవచ్చా?', 'क्या संदेश छोड़ा जा सकता है?', 'ನಾನು ಸಂದೇಶ ಬಿಡಬಹುದೇ?', 'செய்தி விட்டுச் செல்லலாமா?', 'ഒരു സന്ദേശം നൽകാമോ?', 'একটা বার্তা রেখে যেতে পারি?', 'निरोप ठेवता येईल का?', '메시지를 남길 수 있을까요?', '¿Puedo dejar un mensaje?', 'Kann ich eine Nachricht hinterlassen?', 'Puis-je laisser un message ?', 'શું સંદેશો મૂકી શકાય?', 'বাৰ্তা এটা থৈ যাব পাৰোনে?', 'ମୁଁ ଏକ ବାର୍ତ୍ତା ଛାଡ଼ିପାରିବି କି?', 'के म सन्देश छोड्न सक्छु?', '伝言をお願いできますか。'],
+    ['ph-hold', 'talk', 'Please hold on.', 'దయచేసి ఆగండి.', 'कृपया लाइन पर बने रहिए।', 'ದಯವಿಟ್ಟು ಕಾಯಿರಿ.', 'தயவுசெய்து காத்திருங்கள்.', 'ദയവായി കാത്തിരിക്കൂ.', 'দয়া করে একটু ধরুন।', 'कृपया थांबा.', '전화 끊지 말고 기다려 주세요.', 'No cuelgue, por favor.', 'Bitte bleiben Sie dran.', 'Ne quittez pas, s\'il vous plaît.', 'કૃપા કરીને લાઇન પર રહો.', 'অনুগ্ৰহ কৰি অলপ ৰওক।', 'ଦୟାକରି ଫୋନ୍ ରଖନ୍ତୁ ନାହିଁ, ଟିକେ ଅପେକ୍ଷା କରନ୍ତୁ।', 'कृपया लाइनमै बस्नुहोस्।', 'そのままお待ちください。'],
+    ['fs-greet', 'talk', 'Happy festival to you and your family.', 'మీకు, మీ కుటుంబానికి పండుగ శుభాకాంక్షలు.', 'आपको और आपके परिवार को त्योहार की शुभकामनाएँ।', 'ನಿಮಗೂ ನಿಮ್ಮ ಕುಟುಂಬಕ್ಕೂ ಹಬ್ಬದ ಶುಭಾಶಯಗಳು.', 'உங்களுக்கும் உங்கள் குடும்பத்துக்கும் பண்டிகை வாழ்த்துகள்.', 'നിങ്ങൾക്കും കുടുംബത്തിനും ഉത്സവാശംസകൾ.', 'আপনাকে ও আপনার পরিবারকে উৎসবের শুভেচ্ছা।', 'तुम्हाला आणि तुमच्या कुटुंबाला सणाच्या शुभेच्छा.', '가족 모두에게 즐거운 명절이 되시길 바랍니다.', 'Feliz fiesta a usted y a su familia.', 'Frohes Fest für Sie und Ihre Familie.', 'Bonne fête à vous et à votre famille.', 'તમને અને તમારા પરિવારને તહેવારની શુભકામનાઓ.', 'আপোনাক আৰু আপোনাৰ পৰিয়ালক উৎসৱৰ শুভেচ্ছা।', 'ଆପଣ ଓ ଆପଣଙ୍କ ପରିବାରକୁ ପର୍ବପର୍ବାଣିର ଶୁଭେଚ୍ଛା।', 'तपाईं र तपाईंको परिवारलाई चाडपर्वको शुभकामना।', 'ご家族みなさんにとって、よいお祭りになりますように。'],
+    ['fs-gift', 'talk', 'This is a small gift for you.', 'ఇది మీకోసం చిన్న బహుమతి.', 'यह आपके लिए एक छोटा-सा उपहार है।', 'ಇದು ನಿಮಗಾಗಿ ಒಂದು ಸಣ್ಣ ಉಡುಗೊರೆ.', 'இது உங்களுக்காக ஒரு சிறிய பரிசு.', 'ഇത് നിങ്ങൾക്കായി ഒരു ചെറിയ സമ്മാനം.', 'এটা আপনার জন্য একটা ছোট্ট উপহার।', 'ही तुमच्यासाठी एक छोटी भेट आहे.', '작은 선물이에요.', 'Este es un pequeño regalo para usted.', 'Das ist ein kleines Geschenk für Sie.', 'C\'est un petit cadeau pour vous.', 'આ તમારા માટે એક નાની ભેટ છે.', 'এইটো আপোনাৰ বাবে এটা সৰু উপহাৰ।', 'ଏହା ଆପଣଙ୍କ ପାଇଁ ଏକ ଛୋଟ ଉପହାର।', 'यो तपाईंका लागि सानो उपहार हो।', 'ささやかですが、プレゼントです。'],
+    ['fs-temple', 'talk', 'We are going to the temple tomorrow.', 'మేము రేపు గుడికి వెళ్తున్నాము.', 'हम कल मंदिर जा रहे हैं।', 'ನಾವು ನಾಳೆ ದೇವಸ್ಥಾನಕ್ಕೆ ಹೋಗುತ್ತಿದ್ದೇವೆ.', 'நாங்கள் நாளை கோயிலுக்குப் போகிறோம்.', 'ഞങ്ങൾ നാളെ അമ്പലത്തിൽ പോകുന്നു.', 'আমরা কাল মন্দিরে যাচ্ছি।', 'आम्ही उद्या मंदिरात जात आहोत.', '우리는 내일 사원에 가요.', 'Mañana vamos al templo.', 'Morgen gehen wir in den Tempel.', 'Demain, nous allons au temple.', 'અમે કાલે મંદિરે જઈ રહ્યા છીએ.', 'আমি কাইলৈ মন্দিৰলৈ যাম।', 'ଆମେ କାଲି ମନ୍ଦିର ଯାଉଛୁ।', 'हामी भोलि मन्दिर जाँदै छौँ।', '明日、お寺に行きます。'],
+    ['fs-newyear', 'greet', 'Happy New Year!', 'నూతన సంవత్సర శుభాకాంక్షలు!', 'नव वर्ष की शुभकामनाएँ!', 'ಹೊಸ ವರ್ಷದ ಶುಭಾಶಯಗಳು!', 'புத்தாண்டு வாழ்த்துகள்!', 'പുതുവത്സരാശംസകൾ!', 'নববর্ষের শুভেচ্ছা!', 'नववर्षाच्या शुभेच्छा!', '새해 복 많이 받으세요!', '¡Feliz año nuevo!', 'Frohes neues Jahr!', 'Bonne année !', 'નૂતન વર્ષાભિનંદન!', 'নতুন বছৰৰ শুভেচ্ছা!', 'ନବବର୍ଷର ଶୁଭେଚ୍ଛା!', 'नयाँ वर्षको शुभकामना!', 'あけましておめでとうございます！']
+  ];
+  NEW.forEach(function (r) { var o = { id: r[0], cat: r[1], en: r[2] }; NL.forEach(function (l, i) { o[l] = r[3 + i]; }); B.PHRASES.push(o); });
+  // Japanese readings (spaced hiragana; the particles は へ を stand alone)
+  var JA = {
+    'こちらが私の履歴書です': 'こちらが わたしの りれきしょ です', 'この仕事の給料はいくらですか': 'この しごと の きゅうりょう は いくら ですか', '機会をいただき、ありがとうございます': 'きかいを いただき、 ありがとう ございます',
+    '口座を開きたいです': 'こうざを ひらきたい です', 'どの書類が必要ですか': 'どの しょるいが ひつよう ですか', 'こちらが身分証明書です': 'こちらが みぶん しょうめいしょ です', 'この用紙の書き方を教えてください': 'この ようしの かきかたを おしえて ください',
+    'お金を預けたいです': 'おかねを あずけたい です', '賃貸のアパートを探しています': 'ちんたいの あぱーとを さがして います', '家賃は月いくらですか': 'やちん は つき いくら ですか', '敷金はいくらですか': 'しききん は いくら ですか',
+    '賃貸契約書を見せてもらえますか': 'ちんたい けいやくしょを みせて もらえます か', '蛇口から水が漏れています': 'じゃぐち から みずが もれて います', 'うちの子は授業でどうですか': 'うちの こ は じゅぎょう で どう ですか',
+    'お子さんはよくがんばっています': 'おこさん は よく がんばって います', '先生にはいつお会いできますか': 'せんせいには いつ おあい できます か', '昨日、娘は病気で学校を休みました': 'きのう、 むすめ は びょうき で がっこうを やすみました',
+    'すみません、番号を間違えました': 'すみません、 ばんごうを まちがえました', '電話が聞こえにくいです': 'でんわが きこえにくい です', '伝言をお願いできますか': 'でんごんを おねがい できます か', 'そのままお待ちください': 'そのまま おまち ください',
+    'ご家族みなさんにとって、よいお祭りになりますように': 'ごかぞく みなさんに とって、 よい おまつりに なります ように', 'ささやかですが、プレゼントです': 'ささやか ですが、 ぷれぜんと です', '明日、お寺に行きます': 'あした、 おてらに いきます', 'あけましておめでとうございます': 'あけまして おめでとう ございます'
+  };
+  // the romaniser splits text at punctuation, so every clause needs its own key; を is always its own chunk
+  B.JAFULL = B.JAFULL || {};
+  for (var k in JA) {
+    var rd = JA[k].replace(/\s*を\s*/g, ' を ').replace(/\s+/g, ' ').trim();
+    B.JAFULL[k] = rd;
+    if (k.indexOf('、') > -1) { var ks = k.split('、'), rs = rd.split(/、\s*/); if (ks.length === rs.length) ks.forEach(function (c, i) { if (c) B.JAFULL[c] = rs[i].trim(); }); }
+  }
+
+  // ---------- six more survival packs (phrase ids, mostly from the existing phrasebook)
+  B.PACKS = B.PACKS.concat([
+    { id: 'job', icon: '💼', ids: ['intro-yourself', 'jb-resume', 'why-job', 'like-work', 'experience-q', 'experience-five', 'jb-salary', 'when-start', 'start-tomorrow', 'leave-q', 'deadline-q', 'speak-manager', 'jb-thanks-chance'] },
+    { id: 'bank', icon: '🏦', ids: ['bk-account', 'bk-docs', 'bk-id', 'bk-form', 'bk-deposit', 'atm', 'exchange-q', 'passport', 'sign-here', 'receipt', 'card', 'pay-card', 'slowly'] },
+    { id: 'rent', icon: '🔑', ids: ['rt-flat', 'rt-rent-q', 'rt-deposit-q', 'rt-agree', 'rent-due', 'rt-leak', 'light-broken', 'fix-today', 'any-problems', 'lock-door', 'welcome-building', 'new-neighbour-q', 'call-if-need'] },
+    { id: 'school', icon: '🏫', ids: ['appt-q', 'pt-meet', 'pt-how', 'pt-well', 'pt-absent', 'class-q', 'class-fifth', 'homework-q', 'mother', 'father', 'repeat', 'slowly', 'thanks'] },
+    { id: 'phone', icon: '📞', ids: ['who-speaking', 'speak-to', 'speak-manager', 'he-busy', 'ask-call', 'ph-message', 'ph-hold', 'ph-wrong', 'ph-line', 'repeat', 'call-later', 'good-time', 'my-number', 'phone-q'] },
+    { id: 'fest', icon: '🪔', ids: ['fs-newyear', 'fs-greet', 'birthday', 'congrats', 'festival-q', 'festival-diwali', 'fs-gift', 'fs-temple', 'sweet-q', 'sweet-yes', 'come-dinner', 'photo-q', 'photo-sure', 'gift-q'] }
+  ]);
+
+  // ---------- More minimal pairs: [word A, meaning A, word B, meaning B]. Same sound except one; drafts for native review.
+  var MIN = {
+    te: [['కల', 'dream', 'కళ', 'art'], ['పాడు', 'sing', 'పాదు', 'basin'], ['మడి', 'fold', 'మది', 'mind'], ['గడి', 'square', 'గది', 'room']],
+    hi: [['दाल', 'lentils', 'डाल', 'branch'], ['पल', 'moment', 'फल', 'fruit'], ['काट', 'cut', 'खाट', 'cot'], ['ताल', 'rhythm', 'टाल', 'avoid']],
+    kn: [['ಕಾಲು', 'leg', 'ಕಾಳು', 'grain'], ['ಬಲೆ', 'net', 'ಬಳೆ', 'bangle'], ['ಕೊಲೆ', 'murder', 'ಕೊಳೆ', 'dirt'], ['ಅಲೆ', 'wave', 'ಅಳೆ', 'measure']],
+    ta: [['மலை', 'hill', 'மழை', 'rain'], ['வலி', 'pain', 'வழி', 'way'], ['மனம்', 'mind', 'மணம்', 'fragrance'], ['கல்', 'stone', 'கள்', 'toddy']],
+    ml: [['മല', 'hill', 'മഴ', 'rain'], ['വില', 'price', 'വിള', 'crop'], ['കല', 'art', 'കള', 'weed'], ['ആന', 'elephant', 'ആണ', 'is (male)']],
+    bn: [['কাল', 'tomorrow', 'খাল', 'canal'], ['ভাত', 'rice', 'বাত', 'rheumatism'], ['পাল', 'sail', 'ফাল', 'ploughshare'], ['হাত', 'hand', 'হাট', 'market']],
+    mr: [['काळ', 'time', 'काल', 'yesterday'], ['बाळ', 'baby', 'बाल', 'hair'], ['पाठ', 'back', 'पाट', 'plank'], ['ताट', 'plate', 'थाट', 'pomp']],
+    gu: [['કાલ', 'tomorrow', 'કાળ', 'time'], ['પાઠ', 'lesson', 'પાટ', 'plank'], ['બાળ', 'child', 'બાલ', 'hair'], ['તાલ', 'rhythm', 'ટાલ', 'bald patch']],
+    as: [['কাল', 'time', 'খাল', 'canal'], ['ভাত', 'rice', 'বাত', 'rheumatism'], ['হাত', 'hand', 'হাট', 'market'], ['পাল', 'sail', 'ফাল', 'ploughshare']],
+    or: [['କାଲି', 'tomorrow', 'ଖାଲି', 'empty'], ['ଭାତ', 'rice', 'ବାତ', 'rheumatism'], ['ହାତ', 'hand', 'ହାଟ', 'market']],
+    ne: [['भात', 'rice', 'बात', 'talk'], ['हात', 'hand', 'हाट', 'market'], ['दाल', 'lentils', 'डाल', 'branch'], ['फूल', 'flower', 'पुल', 'bridge']],
+    ko: [['달', 'moon', '딸', 'daughter'], ['불', 'fire', '풀', 'grass'], ['자다', 'to sleep', '짜다', 'salty'], ['물', 'water', '불', 'fire']],
+    ja: [['おばさん', 'aunt', 'おばあさん', 'grandmother'], ['おじさん', 'uncle', 'おじいさん', 'grandfather'], ['きて', 'come', 'きって', 'stamp'], ['ビル', 'building', 'ビール', 'beer']],
+    es: [['pero', 'but', 'perro', 'dog'], ['cana', 'grey hair', 'caña', 'cane'], ['pala', 'shovel', 'bala', 'bullet'], ['casa', 'house', 'caso', 'case']],
+    de: [['schon', 'already', 'schön', 'beautiful'], ['Staat', 'state', 'Stadt', 'city'], ['Ofen', 'oven', 'offen', 'open'], ['bieten', 'to offer', 'bitten', 'to ask']],
+    fr: [['rue', 'street', 'roue', 'wheel'], ['pain', 'bread', 'pont', 'bridge'], ['dessus', 'above', 'dessous', 'below'], ['vin', 'wine', 'vent', 'wind']],
+    en: [['ship', 'a boat', 'sheep', 'an animal'], ['light', 'not heavy', 'right', 'correct'], ['vine', 'a plant', 'wine', 'a drink'], ['thin', 'not fat', 'tin', 'a metal']]
+  };
+
+  // merge into the listening-pairs game: [A, B, meaning A, meaning B], skipping any pair that is already there
+  B.PAIRS = B.PAIRS || {};
+  Object.keys(MIN).forEach(function (l) {
+    var cur = B.PAIRS[l] = B.PAIRS[l] || [];
+    MIN[l].forEach(function (m) {
+      var dup = cur.some(function (p) { return (p[0] === m[0] && p[1] === m[2]) || (p[0] === m[2] && p[1] === m[0]); });
+      if (!dup) cur.push([m[0], m[2], m[1], m[3]]);
+    });
+  });
+
+  // ---------- Pan-Indic bridge: one row per idea; [word, cluster]. Words in the same cluster share a root (or are the same borrowed word).
+  var FAM = { ia: ['hi', 'mr', 'gu', 'bn', 'as', 'or', 'ne'], dr: ['te', 'kn', 'ta', 'ml'] };
+  var BR = [
+    ['water', { hi: ['पानी', 'pani'], mr: ['पाणी', 'pani'], gu: ['પાણી', 'pani'], bn: ['পানি', 'pani'], as: ['পানী', 'pani'], or: ['ପାଣି', 'pani'], ne: ['पानी', 'pani'], te: ['నీరు', 'nir'], kn: ['ನೀರು', 'nir'], ta: ['நீர்', 'nir'], ml: ['വെള്ളം', 'vellam'] }],
+    ['mother', { hi: ['माँ', 'ma'], mr: ['आई', 'aai'], gu: ['મા', 'ma'], bn: ['মা', 'ma'], as: ['মা', 'ma'], or: ['ମା', 'ma'], ne: ['आमा', 'ama'], te: ['అమ్మ', 'amma'], kn: ['ಅಮ್ಮ', 'amma'], ta: ['அம்மா', 'amma'], ml: ['അമ്മ', 'amma'] }],
+    ['house', { hi: ['घर', 'ghar'], mr: ['घर', 'ghar'], gu: ['ઘર', 'ghar'], bn: ['বাড়ি', 'bari'], as: ['ঘৰ', 'ghar'], or: ['ଘର', 'ghar'], ne: ['घर', 'ghar'], te: ['ఇల్లు', 'illu'], kn: ['ಮನೆ', 'mane'], ta: ['வீடு', 'veedu'], ml: ['വീട്', 'veedu'] }],
+    ['sun', { hi: ['सूरज', 'suraj'], mr: ['सूर्य', 'surya'], gu: ['સૂરજ', 'suraj'], bn: ['সূর্য', 'surya'], as: ['সূৰ্য', 'surya'], or: ['ସୂର୍ଯ୍ୟ', 'surya'], ne: ['सूर्य', 'surya'], te: ['సూర్యుడు', 'surya'], kn: ['ಸೂರ್ಯ', 'surya'], ta: ['சூரியன்', 'surya'], ml: ['സൂര്യൻ', 'surya'] }],
+    ['moon', { hi: ['चाँद', 'chand'], mr: ['चंद्र', 'chandra'], gu: ['ચંદ્ર', 'chandra'], bn: ['চাঁদ', 'chand'], as: ['জোন', 'jon'], or: ['ଚାନ୍ଦ', 'chand'], ne: ['चन्द्रमा', 'chandra'], te: ['చంద్రుడు', 'chandra'], kn: ['ಚಂದ್ರ', 'chandra'], ta: ['நிலா', 'nila'], ml: ['ചന്ദ്രൻ', 'chandra'] }],
+    ['fire', { hi: ['आग', 'aag'], mr: ['आग', 'aag'], gu: ['આગ', 'aag'], bn: ['আগুন', 'aag'], as: ['জুই', 'jui'], or: ['ନିଆଁ', 'nia'], ne: ['आगो', 'aag'], te: ['నిప్పు', 'nippu'], kn: ['ಬೆಂಕಿ', 'benki'], ta: ['நெருப்பு', 'nippu'], ml: ['തീ', 'thee'] }],
+    ['flower', { hi: ['फूल', 'phool'], mr: ['फूल', 'phool'], gu: ['ફૂલ', 'phool'], bn: ['ফুল', 'phool'], as: ['ফুল', 'phool'], or: ['ଫୁଲ', 'phool'], ne: ['फूल', 'phool'], te: ['పువ్వు', 'poo'], kn: ['ಹೂವು', 'poo'], ta: ['பூ', 'poo'], ml: ['പൂവ്', 'poo'] }],
+    ['eye', { hi: ['आँख', 'aankh'], mr: ['डोळा', 'dola'], gu: ['આંખ', 'aankh'], bn: ['চোখ', 'chokh'], as: ['চকু', 'chokh'], or: ['ଆଖି', 'aankh'], ne: ['आँखा', 'aankh'], te: ['కన్ను', 'kan'], kn: ['ಕಣ್ಣು', 'kan'], ta: ['கண்', 'kan'], ml: ['കണ്ണ്', 'kan'] }],
+    ['hand', { hi: ['हाथ', 'haath'], mr: ['हात', 'haath'], gu: ['હાથ', 'haath'], bn: ['হাত', 'haath'], as: ['হাত', 'haath'], or: ['ହାତ', 'haath'], ne: ['हात', 'haath'], te: ['చేయి', 'cheyi'], kn: ['ಕೈ', 'kai'], ta: ['கை', 'kai'], ml: ['കൈ', 'kai'] }],
+    ['name', { hi: ['नाम', 'naam'], mr: ['नाव', 'naam'], gu: ['નામ', 'naam'], bn: ['নাম', 'naam'], as: ['নাম', 'naam'], or: ['ନାମ', 'naam'], ne: ['नाम', 'naam'], te: ['పేరు', 'peru'], kn: ['ಹೆಸರು', 'hesaru'], ta: ['பெயர்', 'peru'], ml: ['പേര്', 'peru'] }],
+    ['one', { hi: ['एक', 'ek'], mr: ['एक', 'ek'], gu: ['એક', 'ek'], bn: ['এক', 'ek'], as: ['এক', 'ek'], or: ['ଏକ', 'ek'], ne: ['एक', 'ek'], te: ['ఒకటి', 'ondu'], kn: ['ಒಂದು', 'ondu'], ta: ['ஒன்று', 'ondu'], ml: ['ഒന്ന്', 'ondu'] }],
+    ['two', { hi: ['दो', 'do'], mr: ['दोन', 'do'], gu: ['બે', 'be'], bn: ['দুই', 'dui'], as: ['দুই', 'dui'], or: ['ଦୁଇ', 'dui'], ne: ['दुई', 'dui'], te: ['రెండు', 'rendu'], kn: ['ಎರಡು', 'rendu'], ta: ['இரண்டு', 'rendu'], ml: ['രണ്ട്', 'rendu'] }],
+    ['three', { hi: ['तीन', 'teen'], mr: ['तीन', 'teen'], gu: ['ત્રણ', 'tran'], bn: ['তিন', 'teen'], as: ['তিনি', 'teen'], or: ['ତିନି', 'teen'], ne: ['तीन', 'teen'], te: ['మూడు', 'moodu'], kn: ['ಮೂರು', 'moodu'], ta: ['மூன்று', 'moodu'], ml: ['മൂന്ന്', 'moodu'] }],
+    ['five', { hi: ['पाँच', 'panch'], mr: ['पाच', 'panch'], gu: ['પાંચ', 'panch'], bn: ['পাঁচ', 'panch'], as: ['পাঁচ', 'panch'], or: ['ପାଞ୍ଚ', 'panch'], ne: ['पाँच', 'panch'], te: ['ఐదు', 'aidu'], kn: ['ಐದು', 'aidu'], ta: ['ஐந்து', 'aidu'], ml: ['അഞ്ച്', 'anchu'] }],
+    ['ten', { hi: ['दस', 'das'], mr: ['दहा', 'das'], gu: ['દસ', 'das'], bn: ['দশ', 'das'], as: ['দহ', 'das'], or: ['ଦଶ', 'das'], ne: ['दस', 'das'], te: ['పది', 'pattu'], kn: ['ಹತ್ತು', 'pattu'], ta: ['பத்து', 'pattu'], ml: ['പത്ത്', 'pattu'] }],
+    ['day', { hi: ['दिन', 'din'], mr: ['दिवस', 'divas'], gu: ['દિવસ', 'divas'], bn: ['দিন', 'din'], as: ['দিন', 'din'], or: ['ଦିନ', 'din'], ne: ['दिन', 'din'], te: ['రోజు', 'roju'], kn: ['ದಿನ', 'din'], ta: ['நாள்', 'naal'], ml: ['ദിവസം', 'divas'] }],
+    ['night', { hi: ['रात', 'raat'], mr: ['रात्र', 'ratri'], gu: ['રાત', 'raat'], bn: ['রাত', 'raat'], as: ['ৰাতি', 'raat'], or: ['ରାତି', 'raat'], ne: ['रात', 'raat'], te: ['రాత్రి', 'ratri'], kn: ['ರಾತ್ರಿ', 'ratri'], ta: ['இரவு', 'iravu'], ml: ['രാത്രി', 'ratri'] }],
+    ['good', { hi: ['अच्छा', 'accha'], mr: ['चांगला', 'changla'], gu: ['સારું', 'saaru'], bn: ['ভালো', 'bhalo'], as: ['ভাল', 'bhalo'], or: ['ଭଲ', 'bhalo'], ne: ['राम्रो', 'ramro'], te: ['మంచి', 'manchi'], kn: ['ಒಳ್ಳೆಯ', 'olleya'], ta: ['நல்ல', 'nalla'], ml: ['നല്ല', 'nalla'] }],
+    ['come', { hi: ['आओ', 'aa'], mr: ['ये', 'ye'], gu: ['આવો', 'aa'], bn: ['এসো', 'ese'], as: ['আহক', 'aah'], or: ['ଆସ', 'aa'], ne: ['आउनुहोस्', 'aa'], te: ['రా', 'vaa'], kn: ['ಬಾ', 'vaa'], ta: ['வா', 'vaa'], ml: ['വാ', 'vaa'] }]
+  ];
+  B.BRIDGE = { fam: FAM, rows: BR.map(function (r) { return { en: r[0], w: r[1] }; }) };
+})(window.B = window.B || {});
+
+;
+/* Short scenes that show when each saying is used ("the story behind it"). Written as everyday scenes, not as claims about
+   a saying's history. Order matches B.PROVERBS[lang]. Drafts for native review. */
+(function (B) {
+  'use strict';
+  B.PSTORY = {
+    te: [
+      'Ravi buys sweets for the whole street until his wallet is empty. His aunt smiles and says it: even generosity has a limit.',
+      'A man will not admit he is wrong, even when everyone shows him the facts. His friends shrug and say it, because he holds on to his own idea no matter what.',
+      'Meera wants to be a manager abroad, but her family still struggles with her. An elder tells her to settle things at home first.',
+      'A child sits quietly hungry at the table. Grandma laughs: you must ask, or even mother will not guess.',
+      'The roof leaks for months. When the rain finally floods the room, the owner starts to repair it. Too late, and everyone says it.',
+      'A soldier far from home thinks about the village and his mother. For him, nothing in the world is as precious as these two.',
+      'Two neighbours quarrel over a lie. The village elder says: people can fool each other, but the truth is known above.',
+      'An ugly crow chick sits in the nest. To its mother it is the most beautiful bird in the world.',
+      'A famous leader faces far more trouble than ordinary people. His friend comforts him with this saying.',
+      'A tiny boy sings so loudly that the whole hall turns around. Small does not mean quiet.',
+      'A mother is upset that her children are so different. A neighbour reminds her: even your own five fingers are not equal.',
+      'He shouts at his boss in anger and loses his job. He only burned himself, and his friends say it.'],
+    hi: [
+      'Anil skips studying all year, then fails the exam. His father says: whatever you plant is what you will harvest.',
+      'A cricketer drops an easy catch and complains about the ground. The coach shakes his head and says it.',
+      'You give a small snack to a very hungry man. It is like a cumin seed to a camel, hardly noticeable.',
+      'The farmer sleeps while the birds eat his crop. When he wakes up, there is nothing left to save, so crying is useless.',
+      'Two weak friends join forces and win a hard game. One plus one becomes eleven.',
+      'The bus takes forever on a short trip. A passenger sighs and says it.',
+      'A man tastes ginger for the first time and cannot see its value. A good thing is wasted on someone who cannot judge it.',
+      'Your cousin abroad seems to have a perfect life. Grandma smiles: the drum sounds lovely only from a distance.',
+      'You buy mangoes and get the seeds you can plant too. A double gain, and everyone laughs.',
+      'Everyone admires the neighbour\'s cook, but not the one at home. We often undervalue what we have.',
+      'In a village of poor singers, an average voice wins the prize. Among the blind, the one-eyed is king.',
+      'A tiny village shop owner claims to rival a big business. People smile and say there is no comparison.'],
+    kn: [
+      'A farmer works in the mud all morning and has curd and rice at noon. The effort is rewarded.',
+      'An angry man says nothing during an argument and everyone respects him. Silence is worth more than words.',
+      'You cannot afford a big house, so you live within your means. Stretch only as far as your bed allows.',
+      'A mother loves her naughty child. Even a rat is precious to its own parents.',
+      'The wind is perfect, so the farmer winnows his grain now. Wait for another day and the chance is gone.',
+      'Even sweets are bad if you eat too many. A little is nectar; too much is poison.',
+      'One bad monkey ruins the whole forest. A single troublemaker can spoil a group.',
+      'A man has no food at home, but wears jasmine in his hair to look rich. All show, nothing inside.',
+      'A student with no money still finds a way to study. If you really want it, a path appears.',
+      'The cook laughs at a friend\'s flat dosa. But every dosa has holes, so no one is perfect.',
+      'A boy learns carpentry by watching his uncle, and really understands once he holds the tools.',
+      'The village clears the flooded road together in a day. Many hands make it easy.'],
+    ta: [
+      'An old teacher says, after fifty years of study: what I know is a handful of earth, what I don\'t know is the size of the world.',
+      'A man starts to move a heavy stone a little each day. Step by step, even a grinding stone moves.',
+      'A girl who cannot dance blames the road. The saying teaches us to look at ourselves.',
+      'A student studies hard every night and passes. Effort brings its reward.',
+      'A shopkeeper wastes the morning and misses the rush. Time is gold.',
+      'Tiny savings every week buy a bicycle. Little drops fill a great pond.',
+      'Two families fight, and the street singer smiles, because quarrels bring him a crowd.',
+      'A man brags about his secret and ruins his own plan. Even a frog is ruined by its own mouth.',
+      'A friend you meet every day starts to feel ordinary. Familiarity breeds contempt.',
+      'In a hurry, a girl draws a messy kolam in front of the house. Haste makes waste.',
+      'A famous strong man slips on a wet floor. Even an elephant can slip.',
+      'You can tell a kind person by their smile. The heart shows on the face.'],
+    ml: [
+      'A little at a time, a boy chips at a big stone with a hammer. Keep striking and it crumbles.',
+      'You offer a tiny snack to a very hungry visitor. It is a small fruit in an elephant\'s mouth.',
+      'A man loses money in the market and then shouts at his mother at home. He blames the innocent.',
+      'Money is tight at Onam, but the family still makes a sadya. Celebrate with what you have.',
+      'Fifty villagers pull a stuck lorry out of the mud. Together even a mountain moves.',
+      'A mother says her naughty baby is a golden one. Even a crow loves its chick.',
+      'A secret told in the palace is sung in the market by evening.',
+      'A boy aims for the jackfruit but hits a crane. The result was never what he wanted.',
+      'Too many sweets make you ill. Even nectar is poison in excess.',
+      'The wise elder says little at the meeting. Silence is the ornament of the wise.',
+      'A man cheats on his taxes, and now he faces the officers. He who eats salt must drink water.',
+      'Promises made in anger are forgotten tomorrow. They are lines drawn on water.'],
+    bn: [
+      'A weaver makes too many cloths, runs out of thread and loses it all. Too much greed ruins you.',
+      'You cannot clap with one hand. A big project needs a team.',
+      'He insults you, so you answer back in the same way. Tit for tat.',
+      'A proud man is in trouble and suddenly calls the stranger "father". Need makes you humble.',
+      'There is only enough money for rice, and salt is bought late. Daily hand-to-mouth life.',
+      'A boy secretly drinks water while standing in a pond. Doing it quietly where no one sees.',
+      'The boss shouts and threatens, but nothing happens. Not every thunder brings rain.',
+      'In a flood, a man runs to save himself first. Only if I survive can I honour my father\'s name.',
+      'The thief\'s mother shouts the loudest, accusing others. The guilty make the most noise.',
+      'Two thieves cover for each other. A crow does not eat a crow.',
+      'A farmer waits all season for his fruit. Patience bears fruit.',
+      'Ten people carry the load and it feels light. One person alone would struggle.'],
+    mr: [
+      'A weak player blames the pitch. A bad dancer blames the courtyard.',
+      'A boy sits and hopes for luck instead of working. If Hari is mine, he will serve me in bed.',
+      'A hungry man cannot pray. First the belly, then God.',
+      'A rich man boasts about his big house and loses it. Pride falls.',
+      'A shallow stream is loud. Empty vessels make the most noise.',
+      'People save a little each month and a lake forms. Drop by drop.',
+      'Greed ruined a business. Where there is excess, there is ruin.',
+      'A man tries ten jobs and masters none. Not one thing done well, only heaps of rags.',
+      'A poet sees what even the sun cannot see.',
+      'A man who cheated people is now cheated himself. As you do, so you pay.',
+      'A shopkeeper asks his friend to be a witness, but the friend is biased. The cat is the mouse\'s witness.',
+      'A mother tells her son: whatever comes, be ready to face it.'],
+    gu: [
+      'A boy wants the exam result now. Mangoes don\'t ripen in a hurry.',
+      'A leader walks on while critics bark. The elephant walks through the market while a thousand dogs bark.',
+      'He trusted a friend to do the work and was let down. Hope placed in others ends in disappointment.',
+      'An empty vessel makes the most noise.',
+      'A job needs two sides to work together. One hand cannot clap.',
+      'Everyone gets what they need. A grain for the ant, a maund for the elephant.',
+      'The holiday abroad looked wonderful from far away. Distant hills look lovely.',
+      'He cheated in the exam and was caught. As you sow, so you reap.',
+      'A famous restaurant serves poor food. Great name, poor show.',
+      'A family agrees and lives peacefully. Where there is unity, there is peace.',
+      'A man avoids a fight by being silent. Not speaking has nine virtues.',
+      'A smith says one heavy blow of a blacksmith beats a hundred taps of a goldsmith.'],
+    as: [
+      'A poor player blames the field. One who cannot dance says the courtyard is crooked.',
+      'Cooperation is needed to finish a big job. One hand cannot clap.',
+      'A lazy student fails his exam. As you sow, so you reap.',
+      'People save small amounts every month, and a big fund appears. Drop by drop an ocean forms.',
+      'The village repairs the bridge together. Unity is strength.',
+      'A man wastes a day and loses a big chance. Time is gold.',
+      'A farmer waits patiently for his rice crop. The fruit of patience is sweet.',
+      'A girl with little money finds a way to study. Where there\'s a will, there\'s a way.',
+      'A greedy trader loses everything. Too much greed is not good.',
+      'A man shouts big words but does nothing. He who thunders does not rain.',
+      'A wise man stays silent in a quarrel. Speech is silver, silence is gold.',
+      'A boy learns weaving by working beside his aunt. Work teaches work.'],
+    ko: [
+      'You speak kindly to a neighbour and she greets you kindly. Kind words given are kind words returned.',
+      'Two friends gossip in the corridor and the teacher hears. Birds hear day words and mice hear night words.',
+      'You mention your brother and he walks in. Speak of a tiger and it comes.',
+      'You save a little money every day and buy a house. Gather specks of dust to make a mountain.',
+      'Moving the sofa with friends feels easy. Even a sheet of paper is lighter together.',
+      'A champion swimmer loses a race. Even monkeys fall from trees.',
+      'You open your notebook and start. Starting is half the job.',
+      'A marathon begins with one step. A journey of a thousand li starts at your feet.',
+      'A man who never left his village thinks his village is the world. A frog in a well.',
+      'The test was so easy that the students finished early. Eating rice cake lying down.',
+      'He locks the door after the thief has gone. Fixing the barn after losing the cow.',
+      'A beautifully decorated dish also tastes good. A good-looking rice cake tastes good too.'],
+    es: [
+      'He arrives late to the meeting, but he arrives. Better late than never.',
+      'Someone gives you a used bike for free. Do not criticise a gift: do not look a gift horse in the mouth.',
+      'A baker wakes at four and sells out by six. God helps the early riser.',
+      'You lose your job but smile and start again. Face bad times with a good face.',
+      'In a heated argument, a friend stays quiet and avoids a fight. Flies do not enter a closed mouth.',
+      'A shrimp falls asleep and the current takes it. Stay alert.',
+      'After a hard year, a surprise good thing happens. Every cloud has a silver lining.',
+      'A mother notices your new friends and says it: tell me who you walk with and I will tell you who you are.',
+      'She quit her safe job to start a bakery. Nothing ventured, nothing gained.',
+      'A teacher only needs a few words for a clever student. To a good listener, few words are needed.',
+      'A shouting man is all noise, no action. A barking dog does not bite.',
+      'During class he looks out of the window, lost in thought. He is in the clouds.'],
+    de: [
+      'He plays the piano every day and gets better. Practice makes perfect.',
+      'The first week at a new job is stressful. Every beginning is hard.',
+      'The woman who arrives first gets the best seat. The early bird catches the worm.',
+      'A jogger runs at 6 a.m. and feels great. The morning hour has gold in its mouth.',
+      'A few euros saved every week add up. Even small animals make manure.',
+      'An older man keeps walking and stays healthy. He who rests, rusts.',
+      'A student works hard and finally gets the degree. No prize without effort.',
+      'The great pianist once played badly too. No master has ever fallen from the sky.',
+      'A loud manager actually never fires anyone. Dogs that bark don\'t bite.',
+      'In a Chinese lecture he understands nothing: "I only understand train station."',
+      'You walk past a house with music and laughter. The bear is tap dancing in there!',
+      'Someone asks you to solve a colleague\'s mess. That is not my beer!'],
+    fr: [
+      'A couple saves a little every month and buys a home. Little by little, the bird builds its nest.',
+      'A worried man is told to be patient. Who lives will see.',
+      'After a storm, the sun comes out. After the rain, the good weather.',
+      'A man in a fine suit is not a gentleman. The habit does not make the monk.',
+      'The team celebrates before the match is won. Do not sell the bear\'s skin before you\'ve killed it.',
+      'You say sorry after a long delay. Better late than never.',
+      'A boy has his father\'s laugh and his habits. Like father, like son.',
+      'While the teacher is out, the class gets noisy. When the cat\'s away, the mice dance.',
+      'She feels down today. She has the cockroach.',
+      'He promised to come and never showed up. He put a rabbit on me.',
+      'A luxury watch costs the eyes of your head.',
+      'Her voice is hoarse this morning. She has a cat in her throat.'],
+    or: [
+      'A boy who never studied fails the exam. As you sow, so you reap.',
+      'A man trusts only himself and gets the job done. Your own hand is Lord Jagannath.',
+      'A greedy weaver is lost by too much ambition. Greed drowns the weaver.',
+      'A strong man seizes the land. Whoever has the stick owns the buffalo.',
+      'A weak singer wins in a village with no singers. In the land of the blind, the one-eyed man is king.',
+      'The faraway city looks wonderful. A distant drum sounds sweet.',
+      'A village cleans the pond together. One hand cannot clap.',
+      'A weak player blames the field. A poor dancer blames the crooked courtyard.',
+      'Daily savings fill a bank account. Drop by drop the pot fills.',
+      'The speaker shouts big promises and does nothing. The louder it thunders, the less it rains.',
+      'The whole village heard the rumour for a reason. There is no smoke without fire.',
+      'Two friends work together and win. One and one make eleven.'],
+    ne: [
+      'A lazy student fails. As you sow, so you reap.',
+      'A weak player blames the field. A poor dancer blames the crooked courtyard.',
+      'Two small shopkeepers combine forces and beat a big chain. One and one make eleven.',
+      'A man tastes a rare spice and cannot value it. What does a monkey know of the taste of ginger?',
+      'Foreign cities look great from far away. Distant drums sound pleasant.',
+      'A mediocre singer wins in a village with no singers. In the land of the blind, the one-eyed man is king.',
+      'A strong person grabs the land. Whoever has the stick owns the buffalo.',
+      'Cooperation finishes the work. One hand cannot clap.',
+      'Believe in yourself to win. Your own hand is Lord Jagannath.',
+      'Daily small savings fill the pot. Drop by drop.',
+      'A loud boss does little. Clouds that thunder do not rain.',
+      'A rumour has a cause. There is no smoke without fire.'],
+    en: [
+      'Maya has a steady job and a friend suggests a risky gamble. She smiles: a bird in the hand is worth two in the bush.',
+      'A man promises to help but never shows up. Actions speak louder than words.',
+      'A boy tells everyone about the prize before the results arrive. Do not count your chickens before they hatch.',
+      'A violinist plays every day and gets better. Practice makes perfect.',
+      'The first applicants get the best seats at the concert. The early bird catches the worm.',
+      'You finish the report a day late, but you finish. Better late than never.',
+      'Ten neighbours clear a fallen tree in minutes. Many hands make light work.',
+      'The glossy cover hid a boring book. Do not judge a book by its cover.',
+      'At a party, he opens with a joke to break the ice.',
+      'The exam was a piece of cake.',
+      'He let the cat out of the bag about the surprise party.',
+      'I feel a bit under the weather today.'],
+    ja: [
+      'An expert driver scratches his car. Even monkeys fall from trees.',
+      'A student fails the test seven times but keeps trying. Fall down seven times, get up eight.',
+      'The fast road is flooded. If you are in a hurry, take the long way round.',
+      'A hungry traveller prefers dumplings to a flower viewing picnic. Dumplings over flowers.',
+      'You give a rare coin to a cat: gold coins for a cat.',
+      'Each classmate wants a different holiday. Ten people, ten colours.',
+      'One idea solved two problems. One stone, two birds.',
+      'You worried for a week, but the job took ten minutes. Doing it is easier than worrying.',
+      'He read about swimming for months but only learned in the pool. Practice beats theory.',
+      'The marathon begins with one step. A thousand-mile journey starts under your feet.',
+      'A walk around town brings a surprise meeting. A walking dog meets a stick.',
+      'She tidies the guest room before leaving. A departing bird leaves no mud behind.']
+  };
+})(window.B = window.B || {});
+
+;
 /* Audio lessons, Role-play and Audio stories. Everything is built from the phrasebook, spoken by the device voice, and kept on this device. */
 (function (B) {
   'use strict';
@@ -14297,6 +15340,7 @@
   var wake = null;
   function wakeOn() { try { if (navigator.wakeLock && navigator.wakeLock.request) navigator.wakeLock.request('screen').then(function (w) { wake = w; }).catch(function () { }); } catch (e) { } }
   function wakeOff() { try { if (wake) { wake.release(); wake = null; } } catch (e) { } }
+  G.wakeOn = wakeOn; G.wakeOff = wakeOff;
 
   // ================= Audio lessons: hear, try, hear again, with pauses for you to speak
   var AL = { lang: null, stage: null, size: 8 };
@@ -14650,6 +15694,165 @@
 })(window.B);
 
 ;
+/* Bridge table (words that are related across Indian languages), camera text lookup (on-device OCR), and car / hands-free mode.
+   Nothing here sends anything anywhere: OCR runs in a worker from this site, audio is the device voice. */
+(function (B) {
+  'use strict';
+  var U = B.ui, h = U.h, t = U.t, set = U.set, G = B.grow;
+  function head(app, key, lede, mood) { app.appendChild(h('div', { class: 'gh' }, [h('div', null, [h('h1', { text: t('nav_' + key) }), h('p', { class: 'lede', text: t(lede) })]), B.myna(mood || 'proud', 76)])); }
+  function langSelect(id, langs, lang, fn) {
+    var s = h('select', { id: id, 'aria-label': t('language') }, langs.map(function (l) { return h('option', { value: l, text: U.langNative(l) + ' · ' + U.langName(l) }); })); s.value = lang;
+    s.addEventListener('change', function () { fn(s.value); });
+    return h('div', { class: 'tf' }, [h('label', { for: id, text: t('language') }), s]);
+  }
+
+  // ================= Bridge: the same idea across eleven Indian languages
+  var BR = { know: null };
+  B.views.bridge = function (app) {
+    U.stopSpeak(); app.textContent = ''; var F = B.BRIDGE.fam, all = F.ia.concat(F.dr);
+    BR.know = BR.know || (all.indexOf(set.focus) >= 0 ? set.focus : 'hi');
+    head(app, 'bridge', 'brLede', 'happy');
+    app.appendChild(h('div', { class: 'tools' }, [langSelect('br-know', all, BR.know, function (v) { BR.know = v; B.views.bridge(app); })]));
+    var hit = 0, tot = 0, cards = h('div', { class: 'br-grid' });
+    B.BRIDGE.rows.forEach(function (row) {
+      var kc = row.w[BR.know][1], groups = {}, order = [];
+      all.forEach(function (l) { var c = row.w[l][1]; if (!groups[c]) { groups[c] = []; order.push(c); } groups[c].push(l); });
+      var card = h('section', { class: 'panel br-card', 'data-en': row.en }, [h('h3', { text: row.en })]);
+      order.sort(function (a, b) { return (a === kc ? -1 : 0) - (b === kc ? -1 : 0); });
+      order.forEach(function (c) {
+        var line = h('div', { class: 'br-line' + (c === kc ? ' kin' : '') });
+        groups[c].forEach(function (l) {
+          var w = row.w[l][0], same = c === kc && l !== BR.know; if (l !== BR.know) { tot++; if (same) hit++; }
+          var r = G.rom(w, l);
+          line.appendChild(h('button', { type: 'button', class: 'br-chip' + (c === kc ? ' kin' : '') + (l === BR.know ? ' me' : ''), lang: l, 'data-l': l, 'aria-label': U.langName(l) + ': ' + w, onclick: function () { U.speak(w, l, null, set.rate); } }, [h('span', { class: 'br-w', text: w }), r ? h('small', { class: 'br-r', text: r }) : null, h('small', { class: 'br-n', text: U.langName(l) })]));
+        });
+        card.appendChild(line);
+      });
+      cards.appendChild(card);
+    });
+    app.appendChild(h('div', { class: 'panel br-sum', id: 'br-score' }, [h('b', { text: t('brScore', { n: hit, m: tot }) })]));
+    app.appendChild(h('p', { class: 'note', text: t('brIA') + ': ' + F.ia.map(U.langName).join(', ') + '. ' + t('brDR') + ': ' + F.dr.map(U.langName).join(', ') + '.' }));
+    app.appendChild(cards);
+  };
+
+  // ================= Camera: read the text on a sign, menu or label, offline
+  var OCR = { te: 'tel', hi: 'hin', kn: 'kan', ta: 'tam', ml: 'mal', bn: 'ben', mr: 'mar', gu: 'guj', as: 'asm', or: 'ori', ne: 'nep' };
+  B.ocrLangs = OCR;
+  var CM = { lang: null, loading: null };
+  function loadLib() {
+    if (window.Tesseract) return Promise.resolve();
+    if (CM.loading) return CM.loading;
+    CM.loading = new Promise(function (ok, no) { var s = document.createElement('script'); s.src = '/vendor/tesseract/tesseract.min.js'; s.onload = ok; s.onerror = function () { CM.loading = null; no(new Error('lib')); }; document.head.appendChild(s); });
+    return CM.loading;
+  }
+  B.views.camera = function (app) {
+    U.stopSpeak(); app.textContent = ''; var langs = Object.keys(OCR);
+    CM.lang = CM.lang && OCR[CM.lang] ? CM.lang : (OCR[set.focus] ? set.focus : 'hi'); var lang = CM.lang, busy = false, worker = null;
+    head(app, 'camera', 'cmLede', 'proud');
+    app.appendChild(h('div', { class: 'tools' }, [langSelect('cm-lang', langs, lang, function (v) { CM.lang = v; B.views.camera(app); })]));
+    var out = h('section', { class: 'panel cm-out', id: 'cm-out', 'aria-live': 'polite' });
+    function pick(capture) {
+      var i = h('input', { type: 'file', accept: 'image/*', class: 'sr', 'data-cm': capture ? 'cam' : 'pic' }); if (capture) i.setAttribute('capture', 'environment');
+      i.addEventListener('change', function () { var f = i.files && i.files[0]; i.remove(); if (f) run(f); }); document.body.appendChild(i); i.click(); setTimeout(function () { if (i.parentNode) i.remove(); }, 60000);
+    }
+    app.appendChild(h('div', { class: 'acts' }, [
+      h('button', { type: 'button', class: 'abtn gold', id: 'cm-take', text: '📷 ' + t('cmTake'), onclick: function () { pick(true); } }),
+      h('button', { type: 'button', class: 'abtn', id: 'cm-choose', text: '🖼 ' + t('cmChoose'), onclick: function () { pick(false); } })]));
+    app.appendChild(h('p', { class: 'note', text: t('cmDl') }));
+    app.appendChild(out);
+    G.cleanups.push(function () { if (worker) { try { worker.terminate(); } catch (e) { } worker = null; } });
+    function bitmap(f) {
+      return new Promise(function (ok, no) { var u = URL.createObjectURL(f), im = new Image(); im.onload = function () { URL.revokeObjectURL(u); ok(im); }; im.onerror = function () { URL.revokeObjectURL(u); no(new Error('img')); }; im.src = u; });
+    }
+    function run(f) {
+      if (busy) return; busy = true; out.textContent = '';
+      var bar = h('div', { class: 'cm-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, [h('span', { style: 'transform:scaleX(0)' })]);
+      var msg = h('p', { class: 'note', id: 'cm-msg', text: t('cmWait') });
+      out.appendChild(msg); out.appendChild(bar);
+      function prog(p) { var v = Math.max(0, Math.min(1, p || 0)); bar.firstChild.style.transform = 'scaleX(' + v.toFixed(2) + ')'; bar.setAttribute('aria-valuenow', String(Math.round(v * 100))); }
+      var cv = h('canvas', { class: 'cm-prev', id: 'cm-prev', 'aria-hidden': 'true' });
+      bitmap(f).then(function (im) {
+        var k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)); cv.width = Math.max(1, Math.round(im.naturalWidth * k)); cv.height = Math.max(1, Math.round(im.naturalHeight * k));
+        var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
+        out.insertBefore(cv, msg); return loadLib();
+      }).then(function () {
+        return window.Tesseract.createWorker(OCR[lang], 1, { workerPath: '/vendor/tesseract/worker.min.js', corePath: '/vendor/tesseract/', langPath: '/vendor/tesseract/lang/', workerBlobURL: false, gzip: true, logger: function (m) { if (m && typeof m.progress === 'number') prog(m.progress); } });
+      }).then(function (w) { worker = w; return w.recognize(cv); }).then(function (r) {
+        try { worker.terminate(); } catch (e) { } worker = null; busy = false; show(r.data || {}, lang, out, cv);
+      }).catch(function () { try { if (worker) worker.terminate(); } catch (e) { } worker = null; busy = false; msg.textContent = t('cmFail'); bar.remove(); });
+    }
+  };
+  function show(data, lang, out, cv) {
+    var keep = out.querySelector('#cm-prev'); out.textContent = ''; if (keep) out.appendChild(keep);
+    var lines = String(data.text || '').split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean), n = 0, box = h('div', { class: 'cm-lines', id: 'cm-lines' });
+    var detail = h('div', { class: 'cm-detail', id: 'cm-detail', 'aria-live': 'polite' });
+    lines.forEach(function (ln) {
+      var row = h('p', { class: 'cm-line', lang: lang });
+      ln.split(/\s+/).forEach(function (tok) {
+        var core = tok.replace(/^[^\p{L}\p{M}]+|[^\p{L}\p{M}]+$/gu, ''); if (!core || !/\p{L}/u.test(core)) return; n++;
+        row.appendChild(h('button', { type: 'button', class: 'cm-w', 'data-w': core, text: core, onclick: function () { pickWord(core, ln); } })); row.appendChild(document.createTextNode(' '));
+      });
+      if (row.childNodes.length) box.appendChild(row);
+    });
+    if (!n) { out.appendChild(h('p', { class: 'note', id: 'cm-none', text: t('cmNone') })); return; }
+    out.appendChild(h('p', { class: 'note', text: t('cmTap') })); out.appendChild(box); out.appendChild(detail);
+    function pickWord(w, ctx) {
+      U.speak(w, lang, null, set.rate); detail.textContent = '';
+      var hint = U.phraseHint ? U.phraseHint(lang, w) : null, r = G.rom(w, lang);
+      detail.appendChild(h('div', { class: 'cm-card' }, [h('b', { lang: lang, class: 'cm-big', text: w }), r ? h('span', { class: 'ph-r', text: r }) : null, hint ? h('span', { class: 'cm-mean', text: hint }) : null,
+        h('button', { type: 'button', class: 'abtn gold', id: 'cm-save', text: '➕ ' + t('cmSave'), onclick: function (ev) { var b = ev.currentTarget; try { U.words.put({ w: w, lang: lang, m: hint || '', c: ctx }); b.textContent = '✓ ' + t('cmSaved'); b.disabled = true; if (B.fx) B.fx.good(); } catch (e) { } } })]));
+    }
+  }
+
+  // ================= Car mode: hands-free, big buttons, lock-screen controls
+  var DR = { lang: null, stage: null, ids: [], i: 0, playing: false, seq: 0, timer: 0, aud: null };
+  function silence() {
+    var rate = 8000, n = rate, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    function s(o, x) { for (var k = 0; k < x.length; k++) v.setUint8(o + k, x.charCodeAt(k)); }
+    s(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); s(8, 'WAVE'); s(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, n * 2, true);
+    return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  }
+  B.views.drive = function (app) {
+    U.stopSpeak(); app.textContent = ''; DR.lang = DR.lang || set.focus; var lang = DR.lang; if (DR.stage == null) DR.stage = U.nextStage(lang);
+    head(app, 'drive', 'drLede', 'happy');
+    app.appendChild(h('div', { class: 'tools' }, [G.langSel('dr-lang', lang, function (v) { DR.lang = v; DR.stage = U.nextStage(v); stop(); B.views.drive(app); })]));
+    var stages = U.stages(), ssel = h('select', { id: 'dr-stage', 'aria-label': t('al_from') }, stages.map(function (s, i) { return h('option', { value: String(i), text: G.stageLabel(i) }); })); ssel.value = String(DR.stage);
+    ssel.addEventListener('change', function () { DR.stage = +ssel.value; stop(); DR.ids = []; DR.i = 0; paint(); });
+    app.appendChild(h('div', { class: 'tools' }, [h('div', { class: 'tf' }, [h('label', { for: 'dr-stage', text: t('al_from') }), ssel])]));
+    var cur = h('div', { class: 'dr-cur', id: 'dr-cur', lang: lang, 'aria-live': 'polite' }), sub = h('div', { class: 'dr-sub', id: 'dr-sub' }), mean = h('div', { class: 'dr-mean', id: 'dr-mean' });
+    var play = h('button', { type: 'button', class: 'dr-btn gold', id: 'dr-play', 'aria-label': t('drPlay'), text: '▶', onclick: toggle });
+    var prev = h('button', { type: 'button', class: 'dr-btn', id: 'dr-prev', 'aria-label': t('drPrev'), text: '⏮', onclick: function () { go(-1); } });
+    var next = h('button', { type: 'button', class: 'dr-btn', id: 'dr-next', 'aria-label': t('drNext'), text: '⏭', onclick: function () { go(1); } });
+    app.appendChild(h('section', { class: 'panel dr' }, [cur, sub, mean, h('div', { class: 'dr-row' }, [prev, play, next]), h('p', { class: 'note', text: t('drSafe') })]));
+    function ensure() { if (!DR.ids.length) { DR.ids = G.shuffle(U.stages()[DR.stage].ids); DR.i = Math.min(DR.i, DR.ids.length - 1); } }
+    function paint() {
+      ensure(); var p = G.phrase(DR.ids[DR.i]); if (!p) return;
+      cur.textContent = p[lang] || p.en; sub.textContent = G.rom(p[lang] || '', lang); mean.textContent = G.meaning(p, lang);
+      play.textContent = DR.playing ? '⏸' : '▶'; play.setAttribute('aria-label', t(DR.playing ? 'drPause' : 'drPlay'));
+      if ('mediaSession' in navigator) { try { navigator.mediaSession.metadata = new MediaMetadata({ title: (p[lang] || p.en), artist: G.meaning(p, lang), album: 'Bhasha · ' + G.stageLabel(DR.stage), artwork: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }] }); navigator.mediaSession.playbackState = DR.playing ? 'playing' : 'paused'; } catch (e) { } }
+    }
+    function say(txt, lg, rate, fixed, then) { var my = DR.seq; U.speak(txt, lg, function () { if (my === DR.seq && DR.playing) then(); }, rate, fixed); }
+    function wait(ms, then) { var my = DR.seq; clearTimeout(DR.timer); DR.timer = setTimeout(function () { if (my === DR.seq && DR.playing) then(); }, Math.max(0, Math.round(ms * G.pace))); }
+    function step() {
+      ensure(); var p = G.phrase(DR.ids[DR.i]); paint(); if (!p) return;
+      var from = lang === 'en' ? 'hi' : 'en', fp = from === 'en' ? p.en : p[from];
+      say(fp, from, set.rate, false, function () { wait(2000, function () { say(p[lang], lang, set.rate, false, function () { wait(1200, function () { say(p[lang], lang, 0.6, true, function () { wait(1200, function () { DR.i = (DR.i + 1) % DR.ids.length; if (DR.i === 0) DR.ids = G.shuffle(DR.ids); step(); }); }); }); }); }); });
+    }
+    function start() {
+      DR.playing = true; DR.seq++; ensure();
+      if (!DR.aud) { DR.aud = new Audio(silence()); DR.aud.loop = true; DR.aud.volume = 0.01; } try { DR.aud.play().catch(function () { }); } catch (e) { }
+      if (G.wakeOn) G.wakeOn(); step();
+    }
+    function stop() { DR.playing = false; DR.seq++; clearTimeout(DR.timer); U.stopSpeak(); try { if (DR.aud) DR.aud.pause(); } catch (e) { } if (G.wakeOff) G.wakeOff(); if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'paused'; } catch (e) { } } }
+    function toggle() { if (DR.playing) { stop(); paint(); } else { start(); } }
+    function go(d) { var was = DR.playing; DR.seq++; clearTimeout(DR.timer); U.stopSpeak(); ensure(); DR.i = (DR.i + d + DR.ids.length) % DR.ids.length; paint(); if (was) { DR.playing = true; step(); } }
+    if ('mediaSession' in navigator) { try { navigator.mediaSession.setActionHandler('play', function () { if (!DR.playing) { start(); paint(); } }); navigator.mediaSession.setActionHandler('pause', function () { stop(); paint(); }); navigator.mediaSession.setActionHandler('nexttrack', function () { go(1); }); navigator.mediaSession.setActionHandler('previoustrack', function () { go(-1); }); } catch (e) { } }
+    G.cleanups.push(function () { stop(); if ('mediaSession' in navigator) { try { ['play', 'pause', 'nexttrack', 'previoustrack'].forEach(function (a) { navigator.mediaSession.setActionHandler(a, null); }); navigator.mediaSession.metadata = null; } catch (e) { } } if (DR.aud) { DR.aud = null; } });
+    paint();
+  };
+})(window.B);
+
+;
 /* Guided tour: a first-run welcome, a spotlight tour of the main screens, and short per-page tours.
    Everything is local. The only things stored are two small flags ("tour done" and "which page tours were seen"). */
 (function (B) {
@@ -14973,14 +16176,187 @@
 })(window.B);
 
 ;
+/* Delight touches: swipe on cards, a buddy Maina that reacts to answers, streak freezes, level-up moment, weekly recap picture.
+   Motion rules: transform and opacity only, each effect under 600 ms, and everything marked "fxa" follows the motion level
+   (full / lite fade / off). Nothing leaves the device. */
+(function (B) {
+  'use strict';
+  var U = B.ui, h = U.h, t = U.t, set = U.set, D = B.delight = { buddy: null };
+  function lget(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lset(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
+  function off() { return document.documentElement.getAttribute('data-motion') === 'off' || !!(B.fx && B.fx.reduced()); }
+  function fx(n) { if (B.fx && B.fx[n]) B.fx[n](); }
+
+  // ---------- swipe a card: drag sideways, it follows your finger, springs back or flies off
+  B.swipe = function (el, o) {
+    if (!el || el.__sw) return; el.__sw = 1; el.classList.add('swipe');
+    var tl = h('span', { class: 'sw-tag sw-l', 'aria-hidden': 'true', text: o.leftLabel || '' }), tr = h('span', { class: 'sw-tag sw-r', 'aria-hidden': 'true', text: o.rightLabel || '' });
+    el.appendChild(tl); el.appendChild(tr);
+    var sx = 0, sy = 0, dx = 0, on = false, lock = null, pid = null;
+    function tags(x) { tr.style.opacity = o.right ? String(Math.min(1, Math.max(0, x) / 90)) : '0'; tl.style.opacity = o.left ? String(Math.min(1, Math.max(0, -x) / 90)) : '0'; }
+    function rest() { el.classList.remove('dragging'); el.style.transform = ''; tags(0); }
+    el.addEventListener('pointerdown', function (e) { if (e.button > 0 || (e.target.closest && e.target.closest('select,input,textarea,a,label,summary'))) return; on = true; sx = e.clientX; sy = e.clientY; dx = 0; lock = null; pid = e.pointerId; });
+    el.addEventListener('pointermove', function (e) {
+      if (!on) return; var mx = e.clientX - sx, my = e.clientY - sy;
+      if (lock == null) { if (Math.abs(mx) < 8 && Math.abs(my) < 8) return; lock = Math.abs(mx) > Math.abs(my) * 1.2 ? 'x' : 'y'; if (lock === 'y') { on = false; return; } try { el.setPointerCapture(pid); } catch (x) { } el.classList.add('dragging'); }
+      dx = mx; if ((dx < 0 && !o.left) || (dx > 0 && !o.right)) dx = dx / 4;
+      el.style.transform = 'translateX(' + Math.round(dx) + 'px) rotate(' + (dx / 28).toFixed(2) + 'deg)'; tags(dx);
+    });
+    function end(cancel) {
+      if (!on) return; on = false; if (lock !== 'x') return; var th = Math.max(70, el.offsetWidth * 0.25), dir = 0;
+      if (!cancel && dx > th && o.right) dir = 1; else if (!cancel && dx < -th && o.left) dir = -1;
+      if (!dir) { el.classList.remove('dragging'); el.style.transform = ''; tags(0); return; }
+      fx('swipe'); var fn = dir > 0 ? o.right : o.left;
+      if (off()) { rest(); fn(); return; }
+      el.classList.remove('dragging'); el.classList.add('fly'); el.style.transform = 'translateX(' + (dir * 120) + '%) rotate(' + (dir * 14) + 'deg)'; el.style.opacity = '0';
+      setTimeout(function () { fn(); }, 200);
+    }
+    var moved = 0; el.addEventListener('click', function (e) { if (moved && Date.now() - moved < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
+    el.addEventListener('pointerup', function () { if (lock === 'x' && Math.abs(dx) > 8) moved = Date.now(); end(false); }); el.addEventListener('pointercancel', function () { end(true); });
+  };
+
+  // ---------- streak with freezes: one freeze is earned for every 7 days in a row (keep up to 2); a missed day uses one
+  U.freeze = function () {
+    var ST = U.stats || {}, days = Object.keys(ST).filter(function (k) { return ST[k] > 0; }).sort(), out = { streak: 0, have: 0, used: [] };
+    if (!days.length) return out;
+    function key(x) { return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }
+    var p = days[0].split('-'), d = new Date(+p[0], +p[1] - 1, +p[2], 12), end = new Date(), tk, run = 0, n = 0; end.setHours(12, 0, 0, 0); tk = key(end);
+    while (d <= end && n++ < 4000) {
+      var k = key(d);
+      if (ST[k] > 0) { out.streak++; run++; if (run % 7 === 0 && out.have < 2) out.have++; }
+      else if (k !== tk) { if (out.have > 0) { out.have--; out.used.push(k); } else { out.streak = 0; run = 0; } }
+      d.setDate(d.getDate() + 1);
+    }
+    return out;
+  };
+  U.streak = function () { return U.freeze().streak; };
+  var lc0 = U.lampChip;
+  U.lampChip = function () {
+    var box = lc0(), f = U.freeze();
+    if (f.have > 0) box.appendChild(h('span', { class: 'frz', 'aria-label': t('frzHave', { n: f.have }), title: t('frzHave', { n: f.have }), text: '❄ ' + f.have }));
+    var y = new Date(); y.setDate(y.getDate() - 1); var yk = y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0');
+    if (f.used.indexOf(yk) >= 0 && !U.goal().lit) box.classList.add('frozen');
+    return box;
+  };
+
+  // ---------- buddy Maina: a small bird that reacts to right and wrong answers on practice screens
+  var BUD = ['review', 'build', 'roleplay', 'tales', 'audio', 'pairs', 'say', 'twisters', 'drive', 'kids'];
+  function mkBuddy() {
+    if (D.buddy) return D.buddy;
+    var el = h('div', { class: 'buddy', id: 'buddy', 'aria-hidden': 'true', hidden: true }); el.appendChild(B.myna('happy', 56)); document.body.appendChild(el); D.buddy = el; return el;
+  }
+  function mood(m) { var el = D.buddy; if (!el) return; var s = el.firstChild; if (s) { s.setAttribute('class', 'myna fxa m-' + m); s.setAttribute('data-mood', m); } }
+  var idleT = 0;
+  function wake() { clearTimeout(idleT); if (D.buddy && D.buddy.firstChild && D.buddy.firstChild.getAttribute('data-mood') === 'sleepy') mood('happy'); idleT = setTimeout(function () { mood('sleepy'); }, 90000); }
+  D.react = function (kind) {
+    var el = D.buddy; if (!el || el.hidden) return; wake(); if (off()) return;
+    el.classList.remove('b-good', 'b-bad', 'b-done'); void el.offsetWidth; el.classList.add('b-' + kind);
+    if (kind === 'done') { mood('cheer'); setTimeout(function () { mood('happy'); }, 1400); }
+    if (kind === 'bad') { mood('sleepy'); setTimeout(function () { mood('happy'); }, 900); }
+  };
+  D.route = function (view) {
+    var el = mkBuddy(); el.hidden = BUD.indexOf(view) < 0; wake();
+    try { var f = U.freeze(), last = f.used[f.used.length - 1], seen = lget('bh-frz-seen'); if (last && last !== seen) { lset('bh-frz-seen', last); U.toast(t('frz')); fx('freeze'); } } catch (e) { }
+  };
+  D.init = function () {
+    ['good', 'bad', 'done'].forEach(function (n) { var o = B.fx[n]; B.fx[n] = function () { o.apply(this, arguments); D.react(n); }; });
+    if (B.motion) { var af = B.motion.after; B.motion.after = function (v) { af.apply(this, arguments); D.route(v); }; }
+    var jv = B.views.journey; B.views.journey = function (app) { jv(app); try { levelUp(app); recap(app); } catch (e) { } };
+  };
+
+  // ---------- level-up: when a stage on the journey path is completed, it blooms and Maina cheers
+  function levelUp(app) {
+    var lang = set.focus, key = 'bh-lvm-' + lang, stages = U.stages(), done = [];
+    stages.forEach(function (s, i) { if (U.stageState(lang, s).done) done.push(i); });
+    var prev = lget(key); lset(key, done.join(','));
+    if (prev == null) return; var was = prev ? prev.split(',').map(Number) : [], fresh = done.filter(function (i) { return was.indexOf(i) < 0; });
+    if (!fresh.length) return;
+    var i = fresh[fresh.length - 1], node = app.querySelector('.jp-node[data-i="' + i + '"]'); if (node) { node.classList.add('bloom'); }
+    fx('level');
+    var card = h('div', { class: 'lvup fxa', role: 'status', id: 'lvup' }, [B.myna('cheer', 84), h('div', null, [h('b', { text: t('lvUp') }), h('span', { text: ' ' + (i + 1) + ' · ' + t('cat_' + stages[i].cat) + (stages[i].parts > 1 ? ' ' + stages[i].part : '') })])]);
+    card.addEventListener('click', function () { card.remove(); }); document.body.appendChild(card); setTimeout(function () { if (card.parentNode) card.remove(); }, 3200);
+  }
+  D.levelUp = levelUp;
+
+  // ---------- weekly recap: numbers for the last 7 days and a shareable picture drawn on a canvas
+  function week() {
+    var ST = U.stats || {}, w = 0, days = 0, d = new Date();
+    for (var i = 0; i < 7; i++) { var k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); if (ST[k] > 0) { w += ST[k]; days++; } d.setDate(d.getDate() - 1); }
+    return { words: w, days: days, streak: U.streak(), score: U.score(set.focus).total };
+  }
+  D.week = week;
+  function mynaImage(mood, size) {
+    return new Promise(function (ok) {
+      var svg = B.myna(mood, size), css = '';
+      try { [].forEach.call(document.styleSheets, function (sh) { [].forEach.call(sh.cssRules || [], function (r) { var x = r.cssText || ''; if (r.type === 1 && /\.my(na|-)/.test(r.selectorText || '') && !/animation|transition/.test(x)) css += x; }); }); } catch (e) { }
+      svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); var st = document.createElementNS('http://www.w3.org/2000/svg', 'style'); st.textContent = css; svg.insertBefore(st, svg.firstChild);
+      var u = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' })), im = new Image();
+      im.onload = function () { ok({ im: im, u: u }); }; im.onerror = function () { URL.revokeObjectURL(u); ok(null); }; im.src = u;
+    });
+  }
+  D.recapBlob = function () {
+    var w = week(), W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H; var c = cv.getContext('2d');
+    var g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#fff3d6'); g.addColorStop(1, '#ffd98a'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#1c1b4b'; c.textAlign = 'center'; c.font = '800 84px Poppins, system-ui, sans-serif'; c.fillText('Bhasha', W / 2, 150);
+    c.font = '600 44px Poppins, system-ui, sans-serif'; c.fillText(t('wkH') + ' · ' + U.langName(set.focus), W / 2, 220);
+    var rows = [[w.words, t('wkWords')], [w.days, t('wkDays')], [w.streak, t('wkStreak')], [w.score, t('sc_title')]], y = 640;
+    rows.forEach(function (r, i) { c.fillStyle = '#1c1b4b'; c.font = '800 120px Poppins, system-ui, sans-serif'; c.textAlign = 'left'; c.fillText(String(r[0]), 150, y + i * 170); c.font = '600 42px Poppins, system-ui, sans-serif'; c.fillStyle = '#4a4880'; c.fillText(r[1], 540, y + i * 170 - 14); });
+    c.textAlign = 'center'; c.fillStyle = '#1c1b4b'; c.font = '600 36px Poppins, system-ui, sans-serif'; c.fillText('bhasha.eknathalabs.com', W / 2, H - 70);
+    return mynaImage(w.days >= 5 ? 'cheer' : 'proud', 360).then(function (m) { if (m) { c.drawImage(m.im, W / 2 - 180, 260, 360, 360); URL.revokeObjectURL(m.u); } return new Promise(function (ok) { cv.toBlob(function (b) { ok({ blob: b, w: W, h: H }); }, 'image/png'); }); });
+  };
+  function recap(app) {
+    var w = week(), save = h('button', { type: 'button', class: 'abtn gold', id: 'wk-save', text: '🖼 ' + t('wkSave'), onclick: function () {
+      D.recapBlob().then(function (r) {
+        var f = null; try { f = new File([r.blob], 'bhasha-week.png', { type: 'image/png' }); } catch (e) { }
+        if (f && navigator.canShare && navigator.canShare({ files: [f] }) && navigator.share) { navigator.share({ files: [f], title: 'Bhasha' }).catch(function () { }); return; }
+        var u = URL.createObjectURL(r.blob), a = h('a', { href: u, download: 'bhasha-week.png' }); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+      });
+    } });
+    var box = h('section', { class: 'panel wk', id: 'wk' }, [h('h2', { text: t('wkH') }), h('div', { class: 'le-stats' }, [[w.words, t('wkWords')], [w.days, t('wkDays')], [w.streak, t('wkStreak')]].map(function (s) { return h('div', { class: 'le-stat' }, [h('b', { text: String(s[0]) }), h('span', { text: s[1] })]); })), h('div', { class: 'acts' }, [save])]);
+    app.appendChild(box);
+  }
+})(window.B);
+
+;
+/* Install as an app: install button, iPhone hint, update prompt. Nothing is sent anywhere. */
+(function (B) {
+  'use strict';
+  var U = B.ui, h = U.h, t = U.t, P = B.pwa = { evt: null, installed: false };
+  function standalone() { try { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } }
+  function ios() { return /iphone|ipad|ipod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  P.standalone = standalone;
+  P.can = function () { return !standalone() && !!(P.evt || ios()); };
+  P.install = function () {
+    if (P.evt) { var e = P.evt; P.evt = null; e.prompt(); try { e.userChoice.then(function (c) { if (c && c.outcome === 'accepted') U.toast(t('pwa_done')); P.refresh(); }); } catch (x) { } }
+    else if (ios()) U.toast(t('pwa_ios'));
+  };
+  P.button = function () { return P.can() ? h('button', { type: 'button', class: 'abtn gold', id: 'pwa-install', style: 'margin-top:12px;margin-right:8px', text: '📲 ' + t('pwa_install'), onclick: P.install }) : null; };
+  P.refresh = function () { var b = document.getElementById('pwa-install'); if (b && !P.can()) b.remove(); };
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); P.evt = e; });
+  window.addEventListener('appinstalled', function () { P.evt = null; P.installed = true; U.toast(t('pwa_done')); P.refresh(); });
+  // update prompt: when a new service worker has installed and an old one is in charge
+  P.watch = function (reg) {
+    function ask() {
+      if (document.getElementById('pwa-upd')) return;
+      var bar = h('div', { class: 'pwa-upd', id: 'pwa-upd', role: 'status' }, [h('span', { text: t('pwa_update') }), h('button', { type: 'button', class: 'abtn gold', text: t('pwa_reload'), onclick: function () { location.reload(); } })]);
+      document.body.appendChild(bar);
+    }
+    function track(w) { if (!w) return; w.addEventListener('statechange', function () { if (w.state === 'installed' && navigator.serviceWorker.controller) ask(); }); }
+    if (reg.waiting && navigator.serviceWorker.controller) ask();
+    reg.addEventListener('updatefound', function () { track(reg.installing); });
+    try { setInterval(function () { reg.update().catch(function () { }); }, 3600000); } catch (e) { }
+  };
+})(window.B);
+
+;
 /* Bhasha shell: routing, header, settings, footer. */
 (function (B) {
   'use strict';
   var U = B.ui, h = U.h, t = U.t, set = U.set, $ = U.$;
   var ORIGIN = 'https://eknathalabs.com', MARK = 'M29.2 23.2V35.5Q29.2 37.5 28.4 38.4Q27.6 39.4 26.1 39.4Q25 39.4 23.8 38.7Q22.6 38.1 21.6 37Q20.7 36 20 34.8Q19.4 33.6 19.4 32.5Q19.4 31.2 20.1 30.4Q20.9 29.6 22.9 29.6L23 29.7V23.2H18V18.2H46V23.2H41.9V45.8H35.7V23.2Z';
   B.MARK = MARK; B.base = '/';
-  var ROUTES = { '': 'home', today: 'today', talk: 'talk', kids: 'kids', proverbs: 'proverbs', twisters: 'twisters', privacy: 'privacy', read: 'read', say: 'say', watch: 'watch', words: 'words', review: 'review', scripts: 'scripts', phrases: 'phrases', stories: 'stories', write: 'write', pairs: 'pairs', manage: 'manage', numbers: 'numbers', tone: 'tone', songs: 'songs', journey: 'journey', audio: 'audio', roleplay: 'roleplay', tales: 'tales', grammar: 'grammar', survival: 'survival', build: 'build' };
-  var NAV = [['journey', '🗺'], ['today', '📅'], ['say', '🗣'], ['talk', '💬'], ['watch', '🎬'], ['read', '📖'], ['words', '🗂'], ['review', '🧠'], ['scripts', 'अ'], ['phrases', '📚'], ['audio', '🎧'], ['roleplay', '🎭'], ['manage', '⚙'], ['stories', '📖'], ['write', '✍'], ['pairs', '👂'], ['numbers', '🔢'], ['tone', '🪞'], ['songs', '🎵'], ['tales', '🌳'], ['grammar', '📐'], ['survival', '🧳'], ['build', '🧩']], NAVCORE = 12;
+  var ROUTES = { '': 'home', today: 'today', talk: 'talk', kids: 'kids', proverbs: 'proverbs', twisters: 'twisters', privacy: 'privacy', read: 'read', say: 'say', watch: 'watch', words: 'words', review: 'review', scripts: 'scripts', phrases: 'phrases', stories: 'stories', write: 'write', pairs: 'pairs', manage: 'manage', numbers: 'numbers', tone: 'tone', songs: 'songs', journey: 'journey', audio: 'audio', roleplay: 'roleplay', tales: 'tales', grammar: 'grammar', survival: 'survival', build: 'build', bridge: 'bridge', camera: 'camera', drive: 'drive' };
+  var NAV = [['journey', '🗺'], ['today', '📅'], ['say', '🗣'], ['talk', '💬'], ['watch', '🎬'], ['read', '📖'], ['words', '🗂'], ['review', '🧠'], ['scripts', 'अ'], ['phrases', '📚'], ['audio', '🎧'], ['roleplay', '🎭'], ['manage', '⚙'], ['stories', '📖'], ['write', '✍'], ['pairs', '👂'], ['numbers', '🔢'], ['tone', '🪞'], ['songs', '🎵'], ['tales', '🌳'], ['grammar', '📐'], ['survival', '🧳'], ['build', '🧩'], ['bridge', '🌉'], ['camera', '📷'], ['drive', '🚗']], NAVCORE = 12;
   var KIDNAV = [['kids', '🧒'], ['today', '📅'], ['talk', '💬'], ['phrases', '📚']];
   var app;
   function mark() { var NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'); s.setAttribute('viewBox', '14 14 36 36'); s.setAttribute('width', '22'); s.setAttribute('height', '22'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', MARK); p.setAttribute('fill', 'currentColor'); s.appendChild(p); return s; }
@@ -15014,6 +16390,8 @@
     seg(t('set_ambient'), [['1', t('on')], ['0', t('off')]], set.ambient !== false ? '1' : '0', function (v) { set.ambient = v === '1'; U.saveSet(); if (B.motion) B.motion.ambient(); });
     panel.appendChild(h('button', { type: 'button', class: 'abtn', style: 'margin-top:12px;margin-right:8px', text: '🧭 ' + t('tour_replay'), onclick: function () { close(false); B.tour.start(); } }));
     panel.appendChild(h('button', { type: 'button', class: 'abtn', style: 'margin-top:12px', text: '🔊 ' + t('voiceCheck'), onclick: function () { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); U.openVoiceCheck(); } }));
+    var pi = B.pwa && B.pwa.button(); if (pi) panel.appendChild(pi);
+    window.addEventListener('beforeinstallprompt', function () { setTimeout(function () { if (!document.getElementById('pwa-install') && B.pwa.can()) panel.appendChild(B.pwa.button()); }, 0); });
     function close(f) { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); if (f) btn.focus(); }
     btn.addEventListener('click', function () { var o = panel.hidden; panel.hidden = !o; btn.setAttribute('aria-expanded', String(o)); if (o) $('select', panel).focus(); });
     var pop = h('div', { class: 'pop' }, [btn, panel]); bar.appendChild(pop);
@@ -15043,11 +16421,12 @@
     app = $('#app'); U.applyTheme(); U.applyNight(); U.applyLang(); U.applyKids(); buildChrome();
     document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[data-nav]'); if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); U.go(a.getAttribute('href')); });
     window.addEventListener('popstate', route);
+    if (B.delight) B.delight.init();
     route();
     if (B.motion) B.motion.init();
     if (B.motion2) B.motion2.init();
     if (B.tour) B.tour.maybeWelcome();
-    if (('serviceWorker' in navigator) && (location.protocol === 'https:' || location.hostname === 'localhost')) { try { navigator.serviceWorker.register('/sw.js'); } catch (e) { } }
+    if (('serviceWorker' in navigator) && (location.protocol === 'https:' || location.hostname === 'localhost')) { try { navigator.serviceWorker.register('/sw.js').then(function (r) { if (B.pwa) B.pwa.watch(r); }).catch(function () { }); } catch (e) { } }
   }
   B.init = init;
   if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', init);

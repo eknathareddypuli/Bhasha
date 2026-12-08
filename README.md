@@ -136,3 +136,29 @@ English, Odia, Nepali and Japanese as learning languages (17 in all); 40 more ph
 - **Motion guardrails**: common animations stay at or under 600 ms; only transform, opacity and SVG stroke are animated; reduced-motion switches everything off, and low-power or Save-Data devices get a plain 0.2 s fade. The optional "seasonal touches" setting is off by default. Pull-to-refresh is deliberately not built (it fights the browser's own gesture).
 - Tests: `tests/grow.js` and `tests/grow2.js` (run with the site served on port 8766).
 - Grammar cards, scene/story/pack wording and the 144 new UI strings are drafts: have a native speaker review them.
+
+## Install as an app (PWA)
+- Manifest with id, shortcuts (Journey, Audio lesson, Review, Role-play), any and maskable icons; Apple touch icon and iOS web-app meta tags.
+- Settings has an "Install app" button (Android/desktop Chrome and Edge via the browser prompt; iPhone shows the Share, Add to Home Screen hint). It disappears once installed.
+- Service worker precaches every page, icons and fonts; offline navigation falls back to the cached page; a "new version ready, Reload" bar appears after a deploy; it checks for updates hourly.
+- Test: `_build/tests/pwa.js`. Play Store (TWA) wrapper and Capacitor are not included yet.
+
+## Security
+- No `innerHTML`, `eval`, `document.write` or inline handlers anywhere; all UI is built with `textContent` and DOM nodes, so words, subtitles and imported files can never run as code.
+- Content-Security-Policy on every page: scripts only from this site plus the one hashed theme snippet (`wasm-unsafe-eval` is allowed only for the offline eSpeak voice), no plugins, `connect-src 'self'` (nothing can be sent to another server), forms disabled, base URI locked.
+- Backup and word imports are treated as untrusted: only known fields, correct types and sane sizes are kept; prototype-pollution keys are dropped. Corrupted local storage cannot stop the app from loading.
+- External links (Wiktionary, Google Translate, YouTube search) open with `noopener noreferrer` and only when you tap them.
+- No third-party scripts, fonts, analytics or trackers; the service worker caches same-origin files only.
+- GitHub Pages cannot send HTTP headers, so `frame-ancestors`/clickjacking protection and HSTS are not possible from the repo; put the site behind Cloudflare if you want them.
+- Test: `_build/tests/security.js`.
+
+## Situational packs, bridge, camera, car mode, delight touches (this release)
+- **25 new phrases x 17 languages** and six new survival packs: job interview, bank and ID, rent and home, school, phone calls, festivals.
+- **Minimal pairs and tongue twisters.** New pairs were merged into the existing list (duplicates skipped) and a slow 🐢 button was added. Twisters got a speed ladder (slow, normal, fast); no new twisters were written.
+- **Proverbs with a story.** Each of the 12 proverbs per language has a short everyday scene. These are illustrations of how a saying is used, not claims about its origin.
+- **Bridge** (`/bridge/`): 19 concepts across seven Indo-Aryan and four Dravidian languages. Words you already know glow in related languages.
+- **Camera** (`/camera/`): reads signs and menus on your device with Tesseract. 11 Indian languages only (hi te kn ta ml bn mr gu as or ne). About 25 MB is vendored under `vendor/tesseract/`; a language pack (about 1 to 2 MB) loads on first use and is then cached by the service worker. The photo never leaves the device. Korean, Japanese and European languages are not supported.
+- **Car mode** (`/drive/`): audio-only loop with big buttons, screen wake lock and Media Session controls, so Bluetooth, car and watch media buttons work. There is no native watch app.
+- **Delight**: Maina reacts to answers, the flashcard flips, swipe gestures on the review card (right reveals or marks Good, left marks Again), streak freeze (one earned per 7-day run, max 2), a stage-unlocked moment and a weekly recap picture (1080x1350 PNG). All motion obeys the guardrails (under 600 ms, transform and opacity only, off for reduced motion, lite for Save-Data and low power).
+- New phrases, pairs, bridge words and UI translations are drafts and need native-speaker review.
+- Tests: `node tests/more.js`.
