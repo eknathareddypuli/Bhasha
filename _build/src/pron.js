@@ -29,6 +29,7 @@
     var msg = h('p', { class: 'pr-msg', 'aria-live': 'polite', text: canRec() ? t('pronHelp') : t('pronNoMic') });
     var cv = h('canvas', { class: 'pr-wave', width: 320, height: 56, role: 'img', 'aria-label': t('pronYou'), hidden: true });
     var meter = h('div', { class: 'pr-meter', hidden: true }, [h('i')]);
+    var live = h('canvas', { class: 'pr-live', width: 320, height: 48, 'aria-hidden': 'true', hidden: true }), hist = [];
     var bRec = h('button', { type: 'button', class: 'abtn gold', 'data-quiet': '1', text: '🎙 ' + t('pronRec'), disabled: !canRec() });
     var bModel = h('button', { type: 'button', class: 'abtn', text: '🔊 ' + t('pronModel'), onclick: function () { stopMine(); U.speak(text, lang, null, set.rate); } });
     var bYou = h('button', { type: 'button', class: 'abtn', text: '▶ ' + t('pronYou'), hidden: true, onclick: function () { U.stopSpeak(); playMine(); } });
@@ -41,7 +42,9 @@
     var raf = 0, an = null, ac = null;
     function level() {
       if (!an) return; var d = new Uint8Array(an.fftSize); an.getByteTimeDomainData(d); var m = 0; for (var i = 0; i < d.length; i++) { var v = Math.abs(d[i] - 128) / 128; if (v > m) m = v; }
-      meter.firstChild.style.width = Math.min(100, Math.round(m * 160)) + '%'; raf = requestAnimationFrame(level);
+      meter.firstChild.style.width = Math.min(100, Math.round(m * 160)) + '%';
+      hist.push(Math.min(1, m * 1.6)); if (hist.length > 64) hist.shift(); draw(live, hist.length < 64 ? new Array(64 - hist.length).fill(0.04).concat(hist) : hist);
+      raf = requestAnimationFrame(level);
     }
     function stopRec() { if (rec && rec.state !== 'inactive') rec.stop(); }
     function start() {
@@ -50,19 +53,19 @@
         stream = s; var chunks = []; rec = new MediaRecorder(s);
         rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
         rec.onstop = function () {
-          cancelAnimationFrame(raf); meter.hidden = true; try { ac && ac.close(); } catch (e) { } an = null; ac = null; stopStream(); state = 'idle'; bRec.textContent = '🎙 ' + t('pronAgain'); bRec.classList.remove('rec');
+          cancelAnimationFrame(raf); meter.hidden = true; live.hidden = true; hist = []; try { ac && ac.close(); } catch (e) { } an = null; ac = null; stopStream(); state = 'idle'; bRec.textContent = '🎙 ' + t('pronAgain'); bRec.classList.remove('rec');
           mine = new Blob(chunks, { type: rec.mimeType || 'audio/webm' }); if (!chunks.length) { msg.textContent = t('pronEmpty'); return; }
-          url = URL.createObjectURL(mine); bYou.hidden = false; bCmp.hidden = false; cv.hidden = false; msg.textContent = t('pronDone');
+          url = URL.createObjectURL(mine); bYou.hidden = false; bCmp.hidden = false; cv.hidden = false; cv.classList.remove('settle'); void cv.offsetWidth; cv.classList.add('settle'); msg.textContent = t('pronDone');
           peaks(mine, 64).then(function (r) { draw(cv, r.p); cv.setAttribute('aria-label', t('pronYou') + ' ' + r.dur.toFixed(1) + ' s'); cv.setAttribute('data-dur', r.dur.toFixed(2)); }).catch(function () { cv.hidden = true; });
           if (B.fx) B.fx.rec();
         };
-        try { var A = window.AudioContext || window.webkitAudioContext; ac = new A(); var src = ac.createMediaStreamSource(s); an = ac.createAnalyser(); an.fftSize = 512; src.connect(an); meter.hidden = false; level(); } catch (e) { }
+        try { var A = window.AudioContext || window.webkitAudioContext; ac = new A(); var src = ac.createMediaStreamSource(s); an = ac.createAnalyser(); an.fftSize = 512; src.connect(an); meter.hidden = false; live.hidden = false; level(); } catch (e) { }
         rec.start(); state = 'rec'; bRec.textContent = '⏹ ' + t('pronStop'); bRec.classList.add('rec'); msg.textContent = t('pronListening'); if (B.fx) B.fx.rec();
         setTimeout(stopRec, 15000);
       }).catch(function (e) { msg.textContent = (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) ? t('pronDenied') : t('pronNoMic'); });
     }
     bRec.addEventListener('click', function () { if (state === 'rec') stopRec(); else start(); });
-    var box = h('div', { class: 'pron', 'data-pron': '1' }, [h('div', { class: 'pr-row' }, [bModel, bRec, bYou, bCmp]), meter, cv, msg]);
+    var box = h('div', { class: 'pron', 'data-pron': '1' }, [h('div', { class: 'pr-row' }, [bModel, bRec, bYou, bCmp]), meter, live, cv, msg]);
     box.close = function () { stopRec(); cancelAnimationFrame(raf); stopStream(); stopMine(); release(); if (active === box) active = null; };
     active = box; return box;
   };

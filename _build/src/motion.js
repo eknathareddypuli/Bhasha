@@ -14,7 +14,11 @@
     var ind = $('.nav-ind', nav); if (!ind) { ind = h('i', { class: 'nav-ind', 'aria-hidden': 'true' }); nav.appendChild(ind); }
     var a = $('a[aria-current]', nav);
     if (!a) { ind.style.opacity = '0'; return; }
-    ind.style.opacity = '1'; ind.style.width = a.offsetWidth + 'px'; ind.style.transform = 'translate(' + a.offsetLeft + 'px,' + (a.offsetTop + a.offsetHeight - 3) + 'px)';
+    var L = a.offsetLeft, Wd = a.offsetWidth, Y = a.offsetTop + a.offsetHeight - 3, pl = parseFloat(ind.getAttribute('data-l')), pw = parseFloat(ind.getAttribute('data-w'));
+    function put(l, w) { ind.style.width = '100px'; ind.style.transform = 'translate(' + l + 'px,' + Y + 'px) scaleX(' + (w / 100).toFixed(3) + ')'; }
+    ind.style.opacity = '1';
+    if (pl >= 0 && Math.abs(pl - L) > 2 && !reduced() && ind.style.opacity === '1' && document.documentElement.getAttribute('data-motion') !== 'lite') { var l0 = Math.min(pl, L), r0 = Math.max(pl + pw, L + Wd); put(l0, r0 - l0); clearTimeout(ind._t); ind._t = setTimeout(function () { put(L, Wd); }, 140); } else put(L, Wd);
+    ind.setAttribute('data-l', L); ind.setAttribute('data-w', Wd);
   }
 
   function count(el) {
@@ -31,7 +35,7 @@
     if (!(n > 0)) return;
     var box = st.parentNode; if (!$('.flame', box)) box.insertBefore(h('span', { class: 'flame', 'aria-hidden': 'true', text: '🔥' }), box.firstChild);
     var seen = (lget('bh-ms') || '').split(',');
-    [30, 7, 3].some(function (m) { if (n >= m) { if (seen.indexOf(String(m)) < 0) { seen.push(String(m)); lset('bh-ms', seen.join(',')); if (B.fx && B.fx.celebrate) B.fx.celebrate(); } return true; } return false; });
+    [30, 7, 3].some(function (m) { if (n >= m) { if (seen.indexOf(String(m)) < 0) { seen.push(String(m)); lset('bh-ms', seen.join(',')); } return true; } return false; });
   }
 
   function decorate() {
@@ -89,5 +93,6 @@
   };
 
   M.after = function () { requestAnimationFrame(function () { indicator(); M.ambient(); }); var app = $('#app'); if (app && !reduced()) { app.classList.remove('pg'); void app.offsetWidth; app.classList.add('pg'); decorate(); } };
+  M.indicator = indicator;
   M.init = function () { observe(); bindGlobal(); indicator(); };
 })(window.B);

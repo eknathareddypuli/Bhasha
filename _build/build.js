@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const SRC = path.join(__dirname, 'src'), OUT = path.resolve(process.env.BHASHA_OUT || path.join(__dirname, '..'));
 const BASE = process.env.BHASHA_BASE || 'https://bhasha.eknathalabs.com';
-const FILES = ['core', 'data', 'ui', 'fx', 'pron', 'speech', 'i18n', 'phrases2', 'phrases3', 'phrases4', 'v-read', 'v-say', 'v-today', 'v-talk', 'fundata', 'fundata2', 'alts', 'pairs', 'fun', 'v-privacy', 'v-watch', 'v-words', 'v-listen', 'v-write', 'v-learn', 'learn2', 'v-learn2', 'tour', 'motion', 'app'];
+const FILES = ['core', 'data', 'ui', 'fx', 'pron', 'speech', 'i18n', 'phrases2', 'phrases3', 'phrases4', 'v-read', 'v-say', 'v-today', 'v-talk', 'fundata', 'fundata2', 'alts', 'pairs', 'fun', 'v-privacy', 'v-watch', 'v-words', 'v-listen', 'v-write', 'v-learn', 'learn2', 'v-learn2', 'mascot', 'grow', 'v-grow', 'v-grow2', 'tour', 'motion', 'motion2', 'app'];
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const MARK = fs.readFileSync(path.join(__dirname, 'icons', 'icon.svg'), 'utf8').match(/d="(M29\.2[^"]+)"/)[1];
 const ROUTES = [
@@ -25,6 +25,13 @@ const ROUTES = [
   ['numbers', 'Numbers and money', 'Numbers, money, time and dates', 'Listen and pick what you heard: numbers, prices, clock times and dates in your language. Works offline, no sign-up.'],
   ['tone', 'Tone variants', 'Formal and casual forms side by side', 'See how the same sentence changes with who you talk to, in 17 languages, with sound and romanization.'],
   ['songs', 'Songs and verses', 'Short verses for learners', 'Original short verses in 17 languages. Tap a word to hear it, play a line or the whole verse.'],
+  ['journey', 'Journey and Bhasha Score', 'Your path through the phrasebook', 'A winding path through 560 phrases in 17 languages, a transparent Bhasha Score out of 1000, and a daily lamp. Everything stays on your device.'],
+  ['audio', 'Audio lessons', 'Hands-free lessons you can do while walking', 'Hear a phrase, try to say it, hear it slowly, repeat it, then recall it. Hands-free audio lessons in 17 languages, built from the phrasebook. Works offline.'],
+  ['roleplay', 'Role-play', 'Scenes where your reply changes the conversation', 'Branching role-plays: a cafe, a market, directions, a doctor, a hotel and dinner at a friend\'s home. Choose your reply, hear what comes next, earn stars.'],
+  ['tales', 'Audio stories', 'Short stories at three levels', 'Short audio stories at three levels, from slow with full text to audio only, each with listening questions. 17 languages, free, offline.'],
+  ['grammar', 'Grammar cards', '60-second grammar cards', 'Word order, postpositions and prepositions, and gender for each of 17 languages, with a word-by-word example and a build-the-sentence exercise.'],
+  ['survival', 'Survival packs', 'Phrases for when you need them fast', 'Emergency, health, transport, stay, food, money, talk and time phrases in 17 languages, with audio, a big show-it screen and a printable list.'],
+  ['build', 'Build the sentence', 'Drag the words into order', 'Build sentences by dragging word tiles into order, in 17 languages, with audio. Tap or keyboard works too.'],
   ['privacy', 'Free and private', 'Free, private and offline', 'Bhasha is free, has no accounts, no ads and no tracking. See exactly what is saved in your browser, download it, restore it or delete it.'],
   ['phrases', 'Phrases', 'Everyday phrases', 'A phrasebook of 560 everyday phrases (greetings, conversation, travel, shopping, health, work and numbers) in seventeen languages with romanization and audio.']
 ];

@@ -123,3 +123,16 @@ English, Odia, Nepali and Japanese as learning languages (17 in all); 40 more ph
 - **Voice check** (Settings → Voice check) now shows, per language, a badge: Natural voice, Device voice, Basic offline voice (robotic) or No voice yet, plus a short guide to installing natural voices on Windows, Android, iPhone and Mac.
 - **Softer offline voice:** the fallback voice is smoothed (the harsh buzz above about 4 kHz is reduced, loudness is evened, and short word gaps are added).
 - Tests: `node tests/voice3.js`.
+
+## Learning path, audio, role-play, mascot (this release)
+- **Journey** (`/journey/`): 20-phrase stages, Bhasha Score (0-1000, seven parts), daily goal lamp (diya), milestones (streak, words known, score).
+- **Audio lessons** (`/audio/`): hands-free English, slow, normal, with recall rounds; screen stays awake where supported.
+- **Role-play** (`/roleplay/`): six branching scenes; wrong replies get a polite "pardon" and a retry; 1-3 stars.
+- **Audio stories** (`/tales/`): nine short stories at three levels (level 3 is audio-only) with a listening quiz.
+- **60-second grammar cards** (`/grammar/`): word order, postpositions and gender for all 17 languages.
+- **Survival packs** (`/survival/`): eight packs per language, with a big-screen "show this" mode, print and copy.
+- **Build the sentence** (`/build/`): drag, tap or keyboard to order word tiles.
+- **Maina**, an original hill myna mascot (moods: happy, sleepy, proud, cheer).
+- **Motion guardrails**: common animations stay at or under 600 ms; only transform, opacity and SVG stroke are animated; reduced-motion switches everything off, and low-power or Save-Data devices get a plain 0.2 s fade. The optional "seasonal touches" setting is off by default. Pull-to-refresh is deliberately not built (it fights the browser's own gesture).
+- Tests: `tests/grow.js` and `tests/grow2.js` (run with the site served on port 8766).
+- Grammar cards, scene/story/pack wording and the 144 new UI strings are drafts: have a native speaker review them.
