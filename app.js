@@ -361,6 +361,7 @@
     if (s.sound == null) s.sound = true;
     if (s.haptic == null) s.haptic = true;
     if (s.ambient == null) s.ambient = true;
+    s.season = s.season === true;
     if (['off', 'on', 'auto'].indexOf(s.night) < 0) s.night = 'off';
     if (!s.voices || typeof s.voices !== 'object') s.voices = {};
     if (!s.rates || typeof s.rates !== 'object') s.rates = {};
@@ -368,7 +369,7 @@
     s.theme = document.documentElement.getAttribute('data-theme') || 'light';
     return s;
   })();
-  U.saveSet = function () { store.set('bh-set', JSON.stringify({ ui: set.ui, focus: set.focus, scheme: set.scheme, roman: set.roman, perDay: set.perDay, rate: set.rate, ov: set.ov, sound: set.sound, haptic: set.haptic, ambient: set.ambient, night: set.night, voices: set.voices, rates: set.rates, kids: set.kids })); if (MAINSITE.indexOf(set.ui) >= 0) store.set('el-lang', set.ui); store.set('el-theme', set.theme); };
+  U.saveSet = function () { store.set('bh-set', JSON.stringify({ ui: set.ui, focus: set.focus, scheme: set.scheme, roman: set.roman, perDay: set.perDay, rate: set.rate, ov: set.ov, sound: set.sound, haptic: set.haptic, ambient: set.ambient, season: set.season, night: set.night, voices: set.voices, rates: set.rates, kids: set.kids })); if (MAINSITE.indexOf(set.ui) >= 0) store.set('el-lang', set.ui); store.set('el-theme', set.theme); };
   U.t = function (k, v) { var d = B.I18N[set.ui] || B.I18N.en, s = d[k]; if (s == null) s = B.I18N.en[k]; if (s == null) s = k; if (v) for (var x in v) s = s.split('{' + x + '}').join(v[x]); return s; };
   var t = U.t;
   U.applyTheme = function () { document.documentElement.setAttribute('data-theme', set.theme); var m = $('meta[name=theme-color]'); if (m) m.setAttribute('content', { light: '#1c1b4b', dark: '#1c1b4b', new: '#0b3d3a' }[set.theme]); };
@@ -546,6 +547,7 @@
     var msg = h('p', { class: 'pr-msg', 'aria-live': 'polite', text: canRec() ? t('pronHelp') : t('pronNoMic') });
     var cv = h('canvas', { class: 'pr-wave', width: 320, height: 56, role: 'img', 'aria-label': t('pronYou'), hidden: true });
     var meter = h('div', { class: 'pr-meter', hidden: true }, [h('i')]);
+    var live = h('canvas', { class: 'pr-live', width: 320, height: 48, 'aria-hidden': 'true', hidden: true }), hist = [];
     var bRec = h('button', { type: 'button', class: 'abtn gold', 'data-quiet': '1', text: '🎙 ' + t('pronRec'), disabled: !canRec() });
     var bModel = h('button', { type: 'button', class: 'abtn', text: '🔊 ' + t('pronModel'), onclick: function () { stopMine(); U.speak(text, lang, null, set.rate); } });
     var bYou = h('button', { type: 'button', class: 'abtn', text: '▶ ' + t('pronYou'), hidden: true, onclick: function () { U.stopSpeak(); playMine(); } });
@@ -558,7 +560,9 @@
     var raf = 0, an = null, ac = null;
     function level() {
       if (!an) return; var d = new Uint8Array(an.fftSize); an.getByteTimeDomainData(d); var m = 0; for (var i = 0; i < d.length; i++) { var v = Math.abs(d[i] - 128) / 128; if (v > m) m = v; }
-      meter.firstChild.style.width = Math.min(100, Math.round(m * 160)) + '%'; raf = requestAnimationFrame(level);
+      meter.firstChild.style.width = Math.min(100, Math.round(m * 160)) + '%';
+      hist.push(Math.min(1, m * 1.6)); if (hist.length > 64) hist.shift(); draw(live, hist.length < 64 ? new Array(64 - hist.length).fill(0.04).concat(hist) : hist);
+      raf = requestAnimationFrame(level);
     }
     function stopRec() { if (rec && rec.state !== 'inactive') rec.stop(); }
     function start() {
@@ -567,19 +571,19 @@
         stream = s; var chunks = []; rec = new MediaRecorder(s);
         rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
         rec.onstop = function () {
-          cancelAnimationFrame(raf); meter.hidden = true; try { ac && ac.close(); } catch (e) { } an = null; ac = null; stopStream(); state = 'idle'; bRec.textContent = '🎙 ' + t('pronAgain'); bRec.classList.remove('rec');
+          cancelAnimationFrame(raf); meter.hidden = true; live.hidden = true; hist = []; try { ac && ac.close(); } catch (e) { } an = null; ac = null; stopStream(); state = 'idle'; bRec.textContent = '🎙 ' + t('pronAgain'); bRec.classList.remove('rec');
           mine = new Blob(chunks, { type: rec.mimeType || 'audio/webm' }); if (!chunks.length) { msg.textContent = t('pronEmpty'); return; }
-          url = URL.createObjectURL(mine); bYou.hidden = false; bCmp.hidden = false; cv.hidden = false; msg.textContent = t('pronDone');
+          url = URL.createObjectURL(mine); bYou.hidden = false; bCmp.hidden = false; cv.hidden = false; cv.classList.remove('settle'); void cv.offsetWidth; cv.classList.add('settle'); msg.textContent = t('pronDone');
           peaks(mine, 64).then(function (r) { draw(cv, r.p); cv.setAttribute('aria-label', t('pronYou') + ' ' + r.dur.toFixed(1) + ' s'); cv.setAttribute('data-dur', r.dur.toFixed(2)); }).catch(function () { cv.hidden = true; });
           if (B.fx) B.fx.rec();
         };
-        try { var A = window.AudioContext || window.webkitAudioContext; ac = new A(); var src = ac.createMediaStreamSource(s); an = ac.createAnalyser(); an.fftSize = 512; src.connect(an); meter.hidden = false; level(); } catch (e) { }
+        try { var A = window.AudioContext || window.webkitAudioContext; ac = new A(); var src = ac.createMediaStreamSource(s); an = ac.createAnalyser(); an.fftSize = 512; src.connect(an); meter.hidden = false; live.hidden = false; level(); } catch (e) { }
         rec.start(); state = 'rec'; bRec.textContent = '⏹ ' + t('pronStop'); bRec.classList.add('rec'); msg.textContent = t('pronListening'); if (B.fx) B.fx.rec();
         setTimeout(stopRec, 15000);
       }).catch(function (e) { msg.textContent = (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) ? t('pronDenied') : t('pronNoMic'); });
     }
     bRec.addEventListener('click', function () { if (state === 'rec') stopRec(); else start(); });
-    var box = h('div', { class: 'pron', 'data-pron': '1' }, [h('div', { class: 'pr-row' }, [bModel, bRec, bYou, bCmp]), meter, cv, msg]);
+    var box = h('div', { class: 'pron', 'data-pron': '1' }, [h('div', { class: 'pr-row' }, [bModel, bRec, bYou, bCmp]), meter, live, cv, msg]);
     box.close = function () { stopRec(); cancelAnimationFrame(raf); stopStream(); stopMine(); release(); if (active === box) active = null; };
     active = box; return box;
   };
@@ -1471,7 +1475,151 @@
     "vq_basic": "Basic offline voice (robotic)",
     "vq_none": "No voice yet",
     "vq_help_h": "Want a more natural voice?",
-    "vq_help": "Voices come from your browser and device, not from Bhasha. Microsoft Edge and Chrome offer free natural voices for many languages. Windows: Settings, Time and language, Speech, Add voices. Android: Settings, Text-to-speech, Google, install voice data. iPhone and Mac: Settings, Accessibility, Spoken Content, Voices, download an Enhanced or Premium voice. Then reload Bhasha and choose the voice here. Without one, Bhasha uses a basic offline voice that sounds robotic."
+    "vq_help": "Voices come from your browser and device, not from Bhasha. Microsoft Edge and Chrome offer free natural voices for many languages. Windows: Settings, Time and language, Speech, Add voices. Android: Settings, Text-to-speech, Google, install voice data. iPhone and Mac: Settings, Accessibility, Spoken Content, Voices, download an Enhanced or Premium voice. Then reload Bhasha and choose the voice here. Without one, Bhasha uses a basic offline voice that sounds robotic.",
+    "nav_journey": "Journey",
+    "nav_audio": "Audio lessons",
+    "nav_roleplay": "Role-play",
+    "nav_tales": "Audio stories",
+    "nav_grammar": "Grammar cards",
+    "nav_survival": "Survival packs",
+    "nav_build": "Build",
+    "nav_more": "More",
+    "nav_less": "Less",
+    "cJourney": "A path through the phrasebook and your Bhasha Score.",
+    "cAudio": "Hands-free lessons: hear, say, repeat.",
+    "cRoleplay": "Scenes where your reply changes what comes next.",
+    "cTales": "Short audio stories at three levels.",
+    "cGrammar": "Word order, postpositions and gender in 60 seconds.",
+    "cSurvival": "Phrases for emergencies, health, travel and money.",
+    "cBuild": "Drag the words into the right order.",
+    "alLede": "Hands-free lessons: hear it, say it, hear it again.",
+    "rpLede": "Pick a scene. Your reply decides what the other person says.",
+    "taLede": "Listen to a short story, then answer a few questions.",
+    "grLede": "One small rule at a time, with an example you can build.",
+    "svLede": "Phrases for when you need them fast.",
+    "bdLede": "Drag the word tiles into the right order.",
+    "jyLede": "Your path through the phrasebook, 20 phrases at a time.",
+    "sc_title": "Bhasha Score",
+    "sc_how": "How the score is counted",
+    "sc_known": "Words known",
+    "sc_saved": "Words saved",
+    "sc_phrases": "Phrases practised",
+    "sc_roles": "Role-play stars",
+    "sc_tales": "Stories finished",
+    "sc_audio": "Audio lessons",
+    "sc_build": "Build and grammar",
+    "sc_note": "The score is out of 1000 and is counted only on this device.",
+    "jyNote": "Tap a stage to start an audio lesson for it.",
+    "lamp_off": "Daily lamp: not lit yet ({n}/{m})",
+    "lamp_half": "Daily lamp: warming up ({n}/{m})",
+    "lamp_lit": "Daily lamp is lit ({n}/{m})",
+    "lamp_keep": "{n} of {m} practised today. Reach {m} to light the lamp.",
+    "le_done": "Well done!",
+    "le_words": "Words you practised",
+    "al_start": "Start lesson",
+    "al_from": "Start from",
+    "al_size": "Length",
+    "al_n": "{n} phrases",
+    "al_pos": "{n} of {m}",
+    "al_wake": "Keep the screen on",
+    "al_pause": "Pause",
+    "al_resume": "Resume",
+    "al_skip": "Next phrase",
+    "al_listen": "Listen",
+    "al_try": "Say it",
+    "al_repeat": "Repeat",
+    "al_again": "Again",
+    "al_recall": "Recall",
+    "al_more": "Next lesson",
+    "al_done": "Lesson complete",
+    "al_done_sub": "You heard, said and recalled each phrase.",
+    "al_stat_p": "Phrases",
+    "al_stat_s": "Minutes",
+    "al_note": "Uses the voice on your device. Speak out loud in the pauses. Nothing is recorded.",
+    "al_s1": "You hear the meaning in English.",
+    "al_s2": "In the pause, try saying the phrase before you hear it.",
+    "al_s3": "Then hear it slowly and repeat it.",
+    "al_s4": "Every few phrases, a recall round mixes them up.",
+    "rp_back": "Back",
+    "rp_hint": "Show English",
+    "rp_done": "Scene complete",
+    "rp_mist": "Mistakes: {n}",
+    "rp_again": "Play again",
+    "rp_stat_t": "Replies",
+    "rp_stat_m": "Mistakes",
+    "role_cafe": "At the café",
+    "role_market": "At the market",
+    "role_lost": "Lost in the city",
+    "role_doctor": "At the doctor",
+    "role_hotel": "At the hotel",
+    "role_dinner": "Dinner at a friend's",
+    "ta_level": "Level",
+    "lv_1": "Sprout",
+    "lv_2": "Leaf",
+    "lv_3": "Tree",
+    "lvd_1": "Slow, with the full text.",
+    "lvd_2": "Normal speed, English hidden: tap 👁 to peek.",
+    "lvd_3": "Audio only. The text appears at the end.",
+    "ta_lines": "{n} lines",
+    "ta_peek": "Show English",
+    "ta_q": "Question {n} of {m}",
+    "ta_hear": "Hear it",
+    "ta_done": "Story complete",
+    "ta_retry": "Listen once more",
+    "ta_score": "{n} of {m} right",
+    "ta_stat_l": "Lines",
+    "ta_stat_q": "Right",
+    "ta_again": "Listen again",
+    "tale_morning": "Good morning",
+    "tale_shop": "At the shop",
+    "tale_visit": "A visit",
+    "tale_train": "On the train",
+    "tale_clinic": "At the clinic",
+    "tale_city": "In the city",
+    "tale_job": "A new job",
+    "tale_rain": "A rainy day",
+    "tale_fest": "Festival shopping",
+    "gr_wo": "Word order",
+    "gr_pp": "Postpositions and prepositions",
+    "gr_gn": "Gender",
+    "gr_sec": "60 seconds",
+    "gr_try": "Try it",
+    "gr_try_n": "Put the words of the example in order.",
+    "gr_none": "No card for this language yet.",
+    "pk_emergency": "Emergency",
+    "pk_health": "Health",
+    "pk_transport": "Transport",
+    "pk_stay": "Stay",
+    "pk_food": "Food",
+    "pk_money": "Money",
+    "pk_talk": "Talk",
+    "pk_time": "Time and numbers",
+    "sv_print": "Print",
+    "sv_copy": "Copy",
+    "sv_copied": "Copied",
+    "sv_show": "Show it big",
+    "bd_lane": "Your sentence",
+    "bd_tray": "Word tiles",
+    "bd_reset": "Reset",
+    "bd_all": "Place every word first.",
+    "bd_right": "Right!",
+    "bd_wrong": "Not yet. Green tiles are already in the right place.",
+    "bd_finish": "Finish",
+    "bd_done": "Round complete",
+    "bd_first": "{n} of {m} right on the first try",
+    "bd_stat_r": "Rounds",
+    "bd_stat_f": "First try",
+    "bd_again": "New round",
+    "check": "Check",
+    "scDraw": "Watch it drawn",
+    "set_season": "Seasonal touches",
+    "gNote": "These phrases and rules are drafts. Please have a native speaker check them.",
+    "ms_s": "{n}-day streak!",
+    "ms_w": "{n} words known!",
+    "ms_c": "Bhasha Score {n}!",
+    "ms_sub_s": "Your lamp keeps burning.",
+    "ms_sub_w": "Maina is proud of you.",
+    "ms_sub_c": "Every point is stored only on your device."
   };
   I.hi = {
     "skip": "सामग्री पर जाएँ",
@@ -2153,7 +2301,151 @@
     "vq_basic": "बुनियादी ऑफ़लाइन आवाज़ (मशीनी)",
     "vq_none": "अभी कोई आवाज़ नहीं",
     "vq_help_h": "ज़्यादा प्राकृतिक आवाज़ चाहिए?",
-    "vq_help": "आवाज़ें आपके ब्राउज़र और डिवाइस से आती हैं, भाषा से नहीं। Microsoft Edge और Chrome कई भाषाओं के लिए मुफ़्त प्राकृतिक आवाज़ें देते हैं। Windows: सेटिंग, समय और भाषा, वाक्, आवाज़ें जोड़ें। Android: सेटिंग, टेक्स्ट-टू-स्पीच, Google, वॉइस डेटा इंस्टॉल करें। iPhone और Mac: सेटिंग, एक्सेसिबिलिटी, Spoken Content, Voices, Enhanced या Premium आवाज़ डाउनलोड करें। फिर Bhasha रीलोड करें और यहाँ आवाज़ चुनें। आवाज़ न हो तो Bhasha बुनियादी ऑफ़लाइन आवाज़ चलाता है, जो मशीनी लगती है।"
+    "vq_help": "आवाज़ें आपके ब्राउज़र और डिवाइस से आती हैं, भाषा से नहीं। Microsoft Edge और Chrome कई भाषाओं के लिए मुफ़्त प्राकृतिक आवाज़ें देते हैं। Windows: सेटिंग, समय और भाषा, वाक्, आवाज़ें जोड़ें। Android: सेटिंग, टेक्स्ट-टू-स्पीच, Google, वॉइस डेटा इंस्टॉल करें। iPhone और Mac: सेटिंग, एक्सेसिबिलिटी, Spoken Content, Voices, Enhanced या Premium आवाज़ डाउनलोड करें। फिर Bhasha रीलोड करें और यहाँ आवाज़ चुनें। आवाज़ न हो तो Bhasha बुनियादी ऑफ़लाइन आवाज़ चलाता है, जो मशीनी लगती है।",
+    "nav_journey": "यात्रा",
+    "nav_audio": "ऑडियो पाठ",
+    "nav_roleplay": "भूमिका अभ्यास",
+    "nav_tales": "ऑडियो कहानियाँ",
+    "nav_grammar": "व्याकरण कार्ड",
+    "nav_survival": "ज़रूरी वाक्य",
+    "nav_build": "वाक्य बनाएँ",
+    "nav_more": "और",
+    "nav_less": "कम",
+    "cJourney": "वाक्य-पुस्तिका में एक रास्ता और आपका भाषा स्कोर।",
+    "cAudio": "हाथ खाली पाठ: सुनें, बोलें, दोहराएँ।",
+    "cRoleplay": "ऐसे दृश्य जहाँ आपका जवाब आगे की बात बदल देता है।",
+    "cTales": "तीन स्तरों पर छोटी ऑडियो कहानियाँ।",
+    "cGrammar": "शब्द-क्रम, परसर्ग और लिंग, 60 सेकंड में।",
+    "cSurvival": "आपात स्थिति, सेहत, यात्रा और पैसे के वाक्य।",
+    "cBuild": "शब्दों को सही क्रम में खींचकर रखें।",
+    "alLede": "हाथ खाली पाठ: सुनें, बोलें, फिर सुनें।",
+    "rpLede": "एक दृश्य चुनें। आपका जवाब तय करता है कि सामने वाला क्या कहेगा।",
+    "taLede": "एक छोटी कहानी सुनें, फिर कुछ सवालों के जवाब दें।",
+    "grLede": "एक बार में एक छोटा नियम, और एक उदाहरण जिसे आप खुद बनाएँ।",
+    "svLede": "जब ज़रूरत जल्दी हो, तब के वाक्य।",
+    "bdLede": "शब्द-टाइलों को सही क्रम में खींचें।",
+    "jyLede": "वाक्य-पुस्तिका में आपका रास्ता, एक बार में 20 वाक्य।",
+    "sc_title": "भाषा स्कोर",
+    "sc_how": "स्कोर कैसे गिना जाता है",
+    "sc_known": "ज्ञात शब्द",
+    "sc_saved": "सहेजे शब्द",
+    "sc_phrases": "अभ्यास किए वाक्य",
+    "sc_roles": "भूमिका अभ्यास के सितारे",
+    "sc_tales": "पूरी की कहानियाँ",
+    "sc_audio": "ऑडियो पाठ",
+    "sc_build": "वाक्य रचना और व्याकरण",
+    "sc_note": "स्कोर 1000 में से है और केवल इसी डिवाइस पर गिना जाता है।",
+    "jyNote": "किसी चरण पर टैप करें और उसका ऑडियो पाठ शुरू करें।",
+    "lamp_off": "दैनिक दीया: अभी जला नहीं ({n}/{m})",
+    "lamp_half": "दैनिक दीया: जल रहा है ({n}/{m})",
+    "lamp_lit": "दैनिक दीया जल गया ({n}/{m})",
+    "lamp_keep": "आज {m} में से {n} अभ्यास हुए। दीया जलाने के लिए {m} तक पहुँचें।",
+    "le_done": "शाबाश!",
+    "le_words": "आपने जिन वाक्यों का अभ्यास किया",
+    "al_start": "पाठ शुरू करें",
+    "al_from": "यहाँ से शुरू करें",
+    "al_size": "लंबाई",
+    "al_n": "{n} वाक्य",
+    "al_pos": "{m} में से {n}",
+    "al_wake": "स्क्रीन चालू रखें",
+    "al_pause": "रोकें",
+    "al_resume": "जारी रखें",
+    "al_skip": "अगला वाक्य",
+    "al_listen": "सुनें",
+    "al_try": "बोलकर देखें",
+    "al_repeat": "दोहराएँ",
+    "al_again": "फिर से",
+    "al_recall": "याद करें",
+    "al_more": "अगला पाठ",
+    "al_done": "पाठ पूरा हुआ",
+    "al_done_sub": "आपने हर वाक्य सुना, बोला और याद किया।",
+    "al_stat_p": "वाक्य",
+    "al_stat_s": "मिनट",
+    "al_note": "आपके डिवाइस की आवाज़ इस्तेमाल होती है। विराम में ज़ोर से बोलें। कुछ रिकॉर्ड नहीं होता।",
+    "al_s1": "आप अर्थ अंग्रेज़ी में सुनते हैं।",
+    "al_s2": "विराम में, सुनने से पहले वाक्य बोलने की कोशिश करें।",
+    "al_s3": "फिर उसे धीरे सुनें और दोहराएँ।",
+    "al_s4": "हर कुछ वाक्यों के बाद एक याद करने का दौर उन्हें मिलाकर पूछता है।",
+    "rp_back": "वापस",
+    "rp_hint": "अंग्रेज़ी दिखाएँ",
+    "rp_done": "दृश्य पूरा हुआ",
+    "rp_mist": "गलतियाँ: {n}",
+    "rp_again": "फिर खेलें",
+    "rp_stat_t": "जवाब",
+    "rp_stat_m": "गलतियाँ",
+    "role_cafe": "कैफ़े में",
+    "role_market": "बाज़ार में",
+    "role_lost": "शहर में रास्ता भटके",
+    "role_doctor": "डॉक्टर के पास",
+    "role_hotel": "होटल में",
+    "role_dinner": "दोस्त के घर खाना",
+    "ta_level": "स्तर",
+    "lv_1": "अंकुर",
+    "lv_2": "पत्ता",
+    "lv_3": "पेड़",
+    "lvd_1": "धीमी गति, पूरे पाठ के साथ।",
+    "lvd_2": "सामान्य गति, अंग्रेज़ी छिपी हुई: झाँकने के लिए 👁 दबाएँ।",
+    "lvd_3": "केवल ऑडियो। पाठ अंत में दिखता है।",
+    "ta_lines": "{n} पंक्तियाँ",
+    "ta_peek": "अंग्रेज़ी दिखाएँ",
+    "ta_q": "प्रश्न {n}/{m}",
+    "ta_hear": "सुनें",
+    "ta_done": "कहानी पूरी हुई",
+    "ta_retry": "एक बार फिर सुनें",
+    "ta_score": "{m} में से {n} सही",
+    "ta_stat_l": "पंक्तियाँ",
+    "ta_stat_q": "सही",
+    "ta_again": "फिर सुनें",
+    "tale_morning": "सुप्रभात",
+    "tale_shop": "दुकान पर",
+    "tale_visit": "मुलाकात",
+    "tale_train": "रेल में",
+    "tale_clinic": "क्लिनिक में",
+    "tale_city": "शहर में",
+    "tale_job": "नई नौकरी",
+    "tale_rain": "बारिश का दिन",
+    "tale_fest": "त्योहार की ख़रीदारी",
+    "gr_wo": "शब्द-क्रम",
+    "gr_pp": "परसर्ग और पूर्वसर्ग",
+    "gr_gn": "लिंग",
+    "gr_sec": "60 सेकंड",
+    "gr_try": "आज़माएँ",
+    "gr_try_n": "उदाहरण के शब्दों को क्रम में रखें।",
+    "gr_none": "इस भाषा के लिए अभी कार्ड नहीं है।",
+    "pk_emergency": "आपातकाल",
+    "pk_health": "सेहत",
+    "pk_transport": "यातायात",
+    "pk_stay": "ठहरना",
+    "pk_food": "खाना",
+    "pk_money": "पैसे",
+    "pk_talk": "बातचीत",
+    "pk_time": "समय और संख्याएँ",
+    "sv_print": "प्रिंट करें",
+    "sv_copy": "कॉपी करें",
+    "sv_copied": "कॉपी हो गया",
+    "sv_show": "बड़ा करके दिखाएँ",
+    "bd_lane": "आपका वाक्य",
+    "bd_tray": "शब्द-टाइल",
+    "bd_reset": "रीसेट",
+    "bd_all": "पहले हर शब्द रखें।",
+    "bd_right": "सही!",
+    "bd_wrong": "अभी नहीं। हरे टाइल सही जगह पर हैं।",
+    "bd_finish": "समाप्त करें",
+    "bd_done": "दौर पूरा हुआ",
+    "bd_first": "{m} में से {n} पहली कोशिश में सही",
+    "bd_stat_r": "दौर",
+    "bd_stat_f": "पहली कोशिश",
+    "bd_again": "नया दौर",
+    "check": "जाँचें",
+    "scDraw": "बनते हुए देखें",
+    "set_season": "मौसमी सजावट",
+    "gNote": "ये वाक्य और नियम मसौदे हैं। कृपया किसी मातृभाषी से जँचवा लें।",
+    "ms_s": "{n} दिन लगातार!",
+    "ms_w": "{n} शब्द आ गए!",
+    "ms_c": "भाषा स्कोर {n}!",
+    "ms_sub_s": "आपका दीया जलता रहता है।",
+    "ms_sub_w": "मैना को आप पर गर्व है।",
+    "ms_sub_c": "हर अंक केवल आपके डिवाइस पर रहता है।"
   };
   I.te = {
     "skip": "కంటెంట్‌కు వెళ్లండి",
@@ -2835,7 +3127,151 @@
     "vq_basic": "ప్రాథమిక ఆఫ్‌లైన్ స్వరం (యంత్రంలా)",
     "vq_none": "ఇంకా స్వరం లేదు",
     "vq_help_h": "మరింత సహజ స్వరం కావాలా?",
-    "vq_help": "స్వరాలు మీ బ్రౌజర్, పరికరం నుండి వస్తాయి, Bhasha నుండి కాదు. Microsoft Edge, Chrome చాలా భాషలకు ఉచిత సహజ స్వరాలు ఇస్తాయి. Windows: సెట్టింగ్స్, సమయం మరియు భాష, స్పీచ్, స్వరాలు జోడించండి. Android: సెట్టింగ్స్, టెక్స్ట్-టు-స్పీచ్, Google, వాయిస్ డేటా ఇన్‌స్టాల్ చేయండి. iPhone, Mac: సెట్టింగ్స్, యాక్సెసిబిలిటీ, Spoken Content, Voices, Enhanced లేదా Premium స్వరం డౌన్‌లోడ్ చేయండి. తర్వాత Bhasha రీలోడ్ చేసి ఇక్కడ స్వరం ఎంచుకోండి. లేకపోతే Bhasha ప్రాథమిక ఆఫ్‌లైన్ స్వరం వాడుతుంది, అది యంత్రంలా వినిపిస్తుంది."
+    "vq_help": "స్వరాలు మీ బ్రౌజర్, పరికరం నుండి వస్తాయి, Bhasha నుండి కాదు. Microsoft Edge, Chrome చాలా భాషలకు ఉచిత సహజ స్వరాలు ఇస్తాయి. Windows: సెట్టింగ్స్, సమయం మరియు భాష, స్పీచ్, స్వరాలు జోడించండి. Android: సెట్టింగ్స్, టెక్స్ట్-టు-స్పీచ్, Google, వాయిస్ డేటా ఇన్‌స్టాల్ చేయండి. iPhone, Mac: సెట్టింగ్స్, యాక్సెసిబిలిటీ, Spoken Content, Voices, Enhanced లేదా Premium స్వరం డౌన్‌లోడ్ చేయండి. తర్వాత Bhasha రీలోడ్ చేసి ఇక్కడ స్వరం ఎంచుకోండి. లేకపోతే Bhasha ప్రాథమిక ఆఫ్‌లైన్ స్వరం వాడుతుంది, అది యంత్రంలా వినిపిస్తుంది.",
+    "nav_journey": "ప్రయాణం",
+    "nav_audio": "ఆడియో పాఠాలు",
+    "nav_roleplay": "పాత్ర అభినయం",
+    "nav_tales": "ఆడియో కథలు",
+    "nav_grammar": "వ్యాకరణ కార్డులు",
+    "nav_survival": "అత్యవసర వాక్యాలు",
+    "nav_build": "వాక్యం కట్టండి",
+    "nav_more": "మరిన్ని",
+    "nav_less": "తక్కువ",
+    "cJourney": "ఫ్రేజ్‌బుక్‌లో ఒక దారి, మీ భాషా స్కోర్.",
+    "cAudio": "చేతులతో పని లేని పాఠాలు: వినండి, చెప్పండి, మళ్ళీ చెప్పండి.",
+    "cRoleplay": "మీ సమాధానం తర్వాతి మాటను మార్చే సన్నివేశాలు.",
+    "cTales": "మూడు స్థాయిల్లో చిన్న ఆడియో కథలు.",
+    "cGrammar": "పద క్రమం, విభక్తులు, లింగం: 60 సెకన్లలో.",
+    "cSurvival": "అత్యవసరం, ఆరోగ్యం, ప్రయాణం, డబ్బు కోసం వాక్యాలు.",
+    "cBuild": "పదాలను సరైన క్రమంలోకి లాగండి.",
+    "alLede": "చేతులతో పని లేని పాఠాలు: వినండి, చెప్పండి, మళ్ళీ వినండి.",
+    "rpLede": "ఒక సన్నివేశాన్ని ఎంచుకోండి. మీ సమాధానమే అవతలి వ్యక్తి మాటను నిర్ణయిస్తుంది.",
+    "taLede": "ఒక చిన్న కథ వినండి, తర్వాత కొన్ని ప్రశ్నలకు సమాధానం చెప్పండి.",
+    "grLede": "ఒక్కో చిన్న నియమం, మీరే కట్టగల ఉదాహరణతో.",
+    "svLede": "త్వరగా అవసరమైనప్పుడు వాక్యాలు.",
+    "bdLede": "పద బిళ్ళలను సరైన క్రమంలోకి లాగండి.",
+    "jyLede": "ఫ్రేజ్‌బుక్‌లో మీ దారి, ఒక్కోసారి 20 వాక్యాలు.",
+    "sc_title": "భాషా స్కోర్",
+    "sc_how": "స్కోర్ ఎలా లెక్కిస్తారు",
+    "sc_known": "తెలిసిన పదాలు",
+    "sc_saved": "సేవ్ చేసిన పదాలు",
+    "sc_phrases": "సాధన చేసిన వాక్యాలు",
+    "sc_roles": "పాత్ర అభినయ నక్షత్రాలు",
+    "sc_tales": "పూర్తి చేసిన కథలు",
+    "sc_audio": "ఆడియో పాఠాలు",
+    "sc_build": "వాక్య నిర్మాణం, వ్యాకరణం",
+    "sc_note": "స్కోర్ 1000లో ఉంటుంది, ఈ పరికరంలో మాత్రమే లెక్కిస్తారు.",
+    "jyNote": "ఒక దశను నొక్కితే దాని ఆడియో పాఠం మొదలవుతుంది.",
+    "lamp_off": "రోజువారీ దీపం: ఇంకా వెలగలేదు ({n}/{m})",
+    "lamp_half": "రోజువారీ దీపం: వెలుగుతోంది ({n}/{m})",
+    "lamp_lit": "రోజువారీ దీపం వెలిగింది ({n}/{m})",
+    "lamp_keep": "ఈ రోజు {m}లో {n} సాధన చేశారు. దీపం వెలిగించడానికి {m} చేరండి.",
+    "le_done": "శభాష్!",
+    "le_words": "మీరు సాధన చేసినవి",
+    "al_start": "పాఠం మొదలుపెట్టండి",
+    "al_from": "ఇక్కడి నుండి మొదలు",
+    "al_size": "నిడివి",
+    "al_n": "{n} వాక్యాలు",
+    "al_pos": "{m}లో {n}",
+    "al_wake": "స్క్రీన్ ఆన్‌లో ఉంచండి",
+    "al_pause": "ఆపండి",
+    "al_resume": "కొనసాగించండి",
+    "al_skip": "తదుపరి వాక్యం",
+    "al_listen": "వినండి",
+    "al_try": "చెప్పి చూడండి",
+    "al_repeat": "మళ్ళీ చెప్పండి",
+    "al_again": "మళ్ళీ",
+    "al_recall": "గుర్తు చేసుకోండి",
+    "al_more": "తదుపరి పాఠం",
+    "al_done": "పాఠం పూర్తయింది",
+    "al_done_sub": "మీరు ప్రతి వాక్యాన్ని విన్నారు, చెప్పారు, గుర్తు చేసుకున్నారు.",
+    "al_stat_p": "వాక్యాలు",
+    "al_stat_s": "నిమిషాలు",
+    "al_note": "మీ పరికరంలోని గొంతు వాడతారు. విరామాల్లో గట్టిగా చెప్పండి. ఏదీ రికార్డ్ కాదు.",
+    "al_s1": "మీరు అర్థాన్ని ఇంగ్లీషులో వింటారు.",
+    "al_s2": "విరామంలో, వినే ముందే వాక్యం చెప్పడానికి ప్రయత్నించండి.",
+    "al_s3": "తర్వాత నెమ్మదిగా విని, మళ్ళీ చెప్పండి.",
+    "al_s4": "ప్రతి కొన్ని వాక్యాల తర్వాత, గుర్తు చేసుకునే రౌండ్ వాటిని కలిపి అడుగుతుంది.",
+    "rp_back": "వెనక్కి",
+    "rp_hint": "ఇంగ్లీష్ చూపించు",
+    "rp_done": "సన్నివేశం పూర్తయింది",
+    "rp_mist": "తప్పులు: {n}",
+    "rp_again": "మళ్ళీ ఆడండి",
+    "rp_stat_t": "సమాధానాలు",
+    "rp_stat_m": "తప్పులు",
+    "role_cafe": "కేఫ్‌లో",
+    "role_market": "మార్కెట్‌లో",
+    "role_lost": "నగరంలో దారి తప్పారు",
+    "role_doctor": "డాక్టర్ దగ్గర",
+    "role_hotel": "హోటల్‌లో",
+    "role_dinner": "స్నేహితుడి ఇంట్లో భోజనం",
+    "ta_level": "స్థాయి",
+    "lv_1": "మొలక",
+    "lv_2": "ఆకు",
+    "lv_3": "చెట్టు",
+    "lvd_1": "నెమ్మదిగా, పూర్తి పాఠ్యంతో.",
+    "lvd_2": "సాధారణ వేగం, ఇంగ్లీష్ దాగి ఉంది: చూడడానికి 👁 నొక్కండి.",
+    "lvd_3": "ఆడియో మాత్రమే. పాఠ్యం చివరిలో కనిపిస్తుంది.",
+    "ta_lines": "{n} పంక్తులు",
+    "ta_peek": "ఇంగ్లీష్ చూపించు",
+    "ta_q": "ప్రశ్న {n}/{m}",
+    "ta_hear": "వినండి",
+    "ta_done": "కథ పూర్తయింది",
+    "ta_retry": "మరోసారి వినండి",
+    "ta_score": "{m}లో {n} సరైనవి",
+    "ta_stat_l": "పంక్తులు",
+    "ta_stat_q": "సరైనవి",
+    "ta_again": "మళ్ళీ వినండి",
+    "tale_morning": "శుభోదయం",
+    "tale_shop": "దుకాణంలో",
+    "tale_visit": "సందర్శన",
+    "tale_train": "రైలులో",
+    "tale_clinic": "క్లినిక్‌లో",
+    "tale_city": "నగరంలో",
+    "tale_job": "కొత్త ఉద్యోగం",
+    "tale_rain": "వర్షం రోజు",
+    "tale_fest": "పండుగ షాపింగ్",
+    "gr_wo": "పద క్రమం",
+    "gr_pp": "విభక్తులు, ప్రత్యయాలు",
+    "gr_gn": "లింగం",
+    "gr_sec": "60 సెకన్లు",
+    "gr_try": "ప్రయత్నించండి",
+    "gr_try_n": "ఉదాహరణలోని పదాలను క్రమంలో పెట్టండి.",
+    "gr_none": "ఈ భాషకు ఇంకా కార్డు లేదు.",
+    "pk_emergency": "అత్యవసరం",
+    "pk_health": "ఆరోగ్యం",
+    "pk_transport": "రవాణా",
+    "pk_stay": "బస",
+    "pk_food": "ఆహారం",
+    "pk_money": "డబ్బు",
+    "pk_talk": "మాట్లాడటం",
+    "pk_time": "సమయం, సంఖ్యలు",
+    "sv_print": "ప్రింట్",
+    "sv_copy": "కాపీ",
+    "sv_copied": "కాపీ అయింది",
+    "sv_show": "పెద్దగా చూపించు",
+    "bd_lane": "మీ వాక్యం",
+    "bd_tray": "పద బిళ్ళలు",
+    "bd_reset": "రీసెట్",
+    "bd_all": "ముందు ప్రతి పదాన్నీ ఉంచండి.",
+    "bd_right": "సరైనది!",
+    "bd_wrong": "ఇంకా కాదు. ఆకుపచ్చ బిళ్ళలు సరైన చోట ఉన్నాయి.",
+    "bd_finish": "ముగించండి",
+    "bd_done": "రౌండ్ పూర్తయింది",
+    "bd_first": "{m}లో {n} మొదటి ప్రయత్నంలోనే సరైనవి",
+    "bd_stat_r": "రౌండ్లు",
+    "bd_stat_f": "మొదటి ప్రయత్నం",
+    "bd_again": "కొత్త రౌండ్",
+    "check": "తనిఖీ",
+    "scDraw": "గీసే విధానం చూడండి",
+    "set_season": "సీజన్ అలంకరణలు",
+    "gNote": "ఈ వాక్యాలు, నియమాలు ముసాయిదాలు. దయచేసి మాతృభాష మాట్లాడే వారితో సరిచూసుకోండి.",
+    "ms_s": "{n} రోజుల వరుస!",
+    "ms_w": "{n} పదాలు తెలిశాయి!",
+    "ms_c": "భాషా స్కోర్ {n}!",
+    "ms_sub_s": "మీ దీపం వెలుగుతూనే ఉంది.",
+    "ms_sub_w": "మైనాకు మీ గురించి గర్వంగా ఉంది.",
+    "ms_sub_c": "ప్రతి పాయింట్ మీ పరికరంలోనే ఉంటుంది."
   };
   I.kn = {
     "skip": "ವಿಷಯಕ್ಕೆ ಹೋಗಿ",
@@ -3517,7 +3953,151 @@
     "vq_basic": "ಮೂಲ ಆಫ್‌ಲೈನ್ ಧ್ವನಿ (ಯಂತ್ರದಂತೆ)",
     "vq_none": "ಇನ್ನೂ ಧ್ವನಿ ಇಲ್ಲ",
     "vq_help_h": "ಹೆಚ್ಚು ಸಹಜ ಧ್ವನಿ ಬೇಕೇ?",
-    "vq_help": "ಧ್ವನಿಗಳು ನಿಮ್ಮ ಬ್ರೌಸರ್ ಮತ್ತು ಸಾಧನದಿಂದ ಬರುತ್ತವೆ, Bhasha ಅಲ್ಲ. Microsoft Edge ಮತ್ತು Chrome ಅನೇಕ ಭಾಷೆಗಳಿಗೆ ಉಚಿತ ಸಹಜ ಧ್ವನಿ ನೀಡುತ್ತವೆ. Windows: ಸೆಟ್ಟಿಂಗ್ಸ್, ಸಮಯ ಮತ್ತು ಭಾಷೆ, ಸ್ಪೀಚ್, ಧ್ವನಿ ಸೇರಿಸಿ. Android: ಸೆಟ್ಟಿಂಗ್ಸ್, ಟೆಕ್ಸ್ಟ್-ಟು-ಸ್ಪೀಚ್, Google, ವಾಯ್ಸ್ ಡೇಟಾ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ. iPhone, Mac: ಸೆಟ್ಟಿಂಗ್ಸ್, ಆಕ್ಸೆಸಿಬಿಲಿಟಿ, Spoken Content, Voices, Enhanced ಅಥವಾ Premium ಧ್ವನಿ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ. ನಂತರ Bhasha ರೀಲೋಡ್ ಮಾಡಿ ಇಲ್ಲಿ ಧ್ವನಿ ಆರಿಸಿ. ಇಲ್ಲದಿದ್ದರೆ Bhasha ಮೂಲ ಆಫ್‌ಲೈನ್ ಧ್ವನಿ ಬಳಸುತ್ತದೆ, ಅದು ಯಂತ್ರದಂತೆ ಕೇಳುತ್ತದೆ."
+    "vq_help": "ಧ್ವನಿಗಳು ನಿಮ್ಮ ಬ್ರೌಸರ್ ಮತ್ತು ಸಾಧನದಿಂದ ಬರುತ್ತವೆ, Bhasha ಅಲ್ಲ. Microsoft Edge ಮತ್ತು Chrome ಅನೇಕ ಭಾಷೆಗಳಿಗೆ ಉಚಿತ ಸಹಜ ಧ್ವನಿ ನೀಡುತ್ತವೆ. Windows: ಸೆಟ್ಟಿಂಗ್ಸ್, ಸಮಯ ಮತ್ತು ಭಾಷೆ, ಸ್ಪೀಚ್, ಧ್ವನಿ ಸೇರಿಸಿ. Android: ಸೆಟ್ಟಿಂಗ್ಸ್, ಟೆಕ್ಸ್ಟ್-ಟು-ಸ್ಪೀಚ್, Google, ವಾಯ್ಸ್ ಡೇಟಾ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ. iPhone, Mac: ಸೆಟ್ಟಿಂಗ್ಸ್, ಆಕ್ಸೆಸಿಬಿಲಿಟಿ, Spoken Content, Voices, Enhanced ಅಥವಾ Premium ಧ್ವನಿ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ. ನಂತರ Bhasha ರೀಲೋಡ್ ಮಾಡಿ ಇಲ್ಲಿ ಧ್ವನಿ ಆರಿಸಿ. ಇಲ್ಲದಿದ್ದರೆ Bhasha ಮೂಲ ಆಫ್‌ಲೈನ್ ಧ್ವನಿ ಬಳಸುತ್ತದೆ, ಅದು ಯಂತ್ರದಂತೆ ಕೇಳುತ್ತದೆ.",
+    "nav_journey": "ಪ್ರಯಾಣ",
+    "nav_audio": "ಆಡಿಯೋ ಪಾಠಗಳು",
+    "nav_roleplay": "ಪಾತ್ರಾಭಿನಯ",
+    "nav_tales": "ಆಡಿಯೋ ಕಥೆಗಳು",
+    "nav_grammar": "ವ್ಯಾಕರಣ ಕಾರ್ಡ್‌ಗಳು",
+    "nav_survival": "ಅಗತ್ಯ ವಾಕ್ಯಗಳು",
+    "nav_build": "ವಾಕ್ಯ ಕಟ್ಟಿ",
+    "nav_more": "ಇನ್ನಷ್ಟು",
+    "nav_less": "ಕಡಿಮೆ",
+    "cJourney": "ಫ್ರೇಸ್‌ಬುಕ್‌ನಲ್ಲಿ ಒಂದು ದಾರಿ ಮತ್ತು ನಿಮ್ಮ ಭಾಷಾ ಸ್ಕೋರ್.",
+    "cAudio": "ಕೈ ಮುಕ್ತ ಪಾಠಗಳು: ಕೇಳಿ, ಹೇಳಿ, ಪುನರಾವರ್ತಿಸಿ.",
+    "cRoleplay": "ನಿಮ್ಮ ಉತ್ತರ ಮುಂದಿನ ಮಾತನ್ನು ಬದಲಿಸುವ ದೃಶ್ಯಗಳು.",
+    "cTales": "ಮೂರು ಹಂತಗಳಲ್ಲಿ ಸಣ್ಣ ಆಡಿಯೋ ಕಥೆಗಳು.",
+    "cGrammar": "ಪದ ಕ್ರಮ, ವಿಭಕ್ತಿಗಳು, ಲಿಂಗ: 60 ಸೆಕೆಂಡ್‌ಗಳಲ್ಲಿ.",
+    "cSurvival": "ತುರ್ತು, ಆರೋಗ್ಯ, ಪ್ರಯಾಣ, ಹಣಕ್ಕಾಗಿ ವಾಕ್ಯಗಳು.",
+    "cBuild": "ಪದಗಳನ್ನು ಸರಿಯಾದ ಕ್ರಮಕ್ಕೆ ಎಳೆಯಿರಿ.",
+    "alLede": "ಕೈ ಮುಕ್ತ ಪಾಠಗಳು: ಕೇಳಿ, ಹೇಳಿ, ಮತ್ತೆ ಕೇಳಿ.",
+    "rpLede": "ಒಂದು ದೃಶ್ಯ ಆರಿಸಿ. ನಿಮ್ಮ ಉತ್ತರವೇ ಎದುರಿನವರ ಮಾತನ್ನು ನಿರ್ಧರಿಸುತ್ತದೆ.",
+    "taLede": "ಒಂದು ಸಣ್ಣ ಕಥೆ ಕೇಳಿ, ನಂತರ ಕೆಲವು ಪ್ರಶ್ನೆಗಳಿಗೆ ಉತ್ತರಿಸಿ.",
+    "grLede": "ಒಂದೊಂದು ಸಣ್ಣ ನಿಯಮ, ನೀವೇ ಕಟ್ಟಬಹುದಾದ ಉದಾಹರಣೆಯೊಂದಿಗೆ.",
+    "svLede": "ಬೇಗ ಬೇಕಾದಾಗ ಬೇಕಾಗುವ ವಾಕ್ಯಗಳು.",
+    "bdLede": "ಪದದ ಟೈಲ್‌ಗಳನ್ನು ಸರಿಯಾದ ಕ್ರಮಕ್ಕೆ ಎಳೆಯಿರಿ.",
+    "jyLede": "ಫ್ರೇಸ್‌ಬುಕ್‌ನಲ್ಲಿ ನಿಮ್ಮ ದಾರಿ, ಒಮ್ಮೆಗೆ 20 ವಾಕ್ಯಗಳು.",
+    "sc_title": "ಭಾಷಾ ಸ್ಕೋರ್",
+    "sc_how": "ಸ್ಕೋರ್ ಹೇಗೆ ಲೆಕ್ಕ ಹಾಕುತ್ತಾರೆ",
+    "sc_known": "ತಿಳಿದ ಪದಗಳು",
+    "sc_saved": "ಉಳಿಸಿದ ಪದಗಳು",
+    "sc_phrases": "ಅಭ್ಯಾಸ ಮಾಡಿದ ವಾಕ್ಯಗಳು",
+    "sc_roles": "ಪಾತ್ರಾಭಿನಯ ನಕ್ಷತ್ರಗಳು",
+    "sc_tales": "ಮುಗಿಸಿದ ಕಥೆಗಳು",
+    "sc_audio": "ಆಡಿಯೋ ಪಾಠಗಳು",
+    "sc_build": "ವಾಕ್ಯ ರಚನೆ ಮತ್ತು ವ್ಯಾಕರಣ",
+    "sc_note": "ಸ್ಕೋರ್ 1000ರಲ್ಲಿ ಇರುತ್ತದೆ ಮತ್ತು ಈ ಸಾಧನದಲ್ಲಿ ಮಾತ್ರ ಲೆಕ್ಕಹಾಕಲಾಗುತ್ತದೆ.",
+    "jyNote": "ಒಂದು ಹಂತ ಒತ್ತಿದರೆ ಅದರ ಆಡಿಯೋ ಪಾಠ ಶುರುವಾಗುತ್ತದೆ.",
+    "lamp_off": "ದಿನದ ದೀಪ: ಇನ್ನೂ ಬೆಳಗಿಲ್ಲ ({n}/{m})",
+    "lamp_half": "ದಿನದ ದೀಪ: ಹೊತ್ತುತ್ತಿದೆ ({n}/{m})",
+    "lamp_lit": "ದಿನದ ದೀಪ ಬೆಳಗಿದೆ ({n}/{m})",
+    "lamp_keep": "ಇಂದು {m}ರಲ್ಲಿ {n} ಅಭ್ಯಾಸ ಮಾಡಿದ್ದೀರಿ. ದೀಪ ಬೆಳಗಲು {m} ತಲುಪಿ.",
+    "le_done": "ಶಭಾಷ್!",
+    "le_words": "ನೀವು ಅಭ್ಯಾಸ ಮಾಡಿದವು",
+    "al_start": "ಪಾಠ ಶುರು ಮಾಡಿ",
+    "al_from": "ಇಲ್ಲಿಂದ ಶುರು",
+    "al_size": "ಉದ್ದ",
+    "al_n": "{n} ವಾಕ್ಯಗಳು",
+    "al_pos": "{m}ರಲ್ಲಿ {n}",
+    "al_wake": "ಪರದೆ ಆನ್ ಇರಿಸಿ",
+    "al_pause": "ನಿಲ್ಲಿಸಿ",
+    "al_resume": "ಮುಂದುವರಿಸಿ",
+    "al_skip": "ಮುಂದಿನ ವಾಕ್ಯ",
+    "al_listen": "ಕೇಳಿ",
+    "al_try": "ಹೇಳಿ ನೋಡಿ",
+    "al_repeat": "ಪುನರಾವರ್ತಿಸಿ",
+    "al_again": "ಮತ್ತೆ",
+    "al_recall": "ನೆನಪಿಸಿಕೊಳ್ಳಿ",
+    "al_more": "ಮುಂದಿನ ಪಾಠ",
+    "al_done": "ಪಾಠ ಮುಗಿಯಿತು",
+    "al_done_sub": "ನೀವು ಪ್ರತಿ ವಾಕ್ಯವನ್ನು ಕೇಳಿದಿರಿ, ಹೇಳಿದಿರಿ, ನೆನಪಿಸಿಕೊಂಡಿರಿ.",
+    "al_stat_p": "ವಾಕ್ಯಗಳು",
+    "al_stat_s": "ನಿಮಿಷಗಳು",
+    "al_note": "ನಿಮ್ಮ ಸಾಧನದ ಧ್ವನಿ ಬಳಸಲಾಗುತ್ತದೆ. ವಿರಾಮಗಳಲ್ಲಿ ಗಟ್ಟಿಯಾಗಿ ಹೇಳಿ. ಏನನ್ನೂ ರೆಕಾರ್ಡ್ ಮಾಡುವುದಿಲ್ಲ.",
+    "al_s1": "ನೀವು ಅರ್ಥವನ್ನು ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಕೇಳುತ್ತೀರಿ.",
+    "al_s2": "ವಿರಾಮದಲ್ಲಿ, ಕೇಳುವ ಮೊದಲೇ ವಾಕ್ಯ ಹೇಳಲು ಪ್ರಯತ್ನಿಸಿ.",
+    "al_s3": "ನಂತರ ನಿಧಾನವಾಗಿ ಕೇಳಿ, ಪುನರಾವರ್ತಿಸಿ.",
+    "al_s4": "ಪ್ರತಿ ಕೆಲವು ವಾಕ್ಯಗಳ ನಂತರ, ನೆನಪಿನ ಸುತ್ತು ಅವನ್ನು ಬೆರೆಸಿ ಕೇಳುತ್ತದೆ.",
+    "rp_back": "ಹಿಂದೆ",
+    "rp_hint": "ಇಂಗ್ಲಿಷ್ ತೋರಿಸಿ",
+    "rp_done": "ದೃಶ್ಯ ಮುಗಿಯಿತು",
+    "rp_mist": "ತಪ್ಪುಗಳು: {n}",
+    "rp_again": "ಮತ್ತೆ ಆಡಿ",
+    "rp_stat_t": "ಉತ್ತರಗಳು",
+    "rp_stat_m": "ತಪ್ಪುಗಳು",
+    "role_cafe": "ಕೆಫೆಯಲ್ಲಿ",
+    "role_market": "ಮಾರುಕಟ್ಟೆಯಲ್ಲಿ",
+    "role_lost": "ನಗರದಲ್ಲಿ ದಾರಿ ತಪ್ಪಿದೆ",
+    "role_doctor": "ವೈದ್ಯರ ಬಳಿ",
+    "role_hotel": "ಹೋಟೆಲ್‌ನಲ್ಲಿ",
+    "role_dinner": "ಸ್ನೇಹಿತನ ಮನೆಯಲ್ಲಿ ಊಟ",
+    "ta_level": "ಹಂತ",
+    "lv_1": "ಮೊಳಕೆ",
+    "lv_2": "ಎಲೆ",
+    "lv_3": "ಮರ",
+    "lvd_1": "ನಿಧಾನ, ಪೂರ್ಣ ಪಠ್ಯದೊಂದಿಗೆ.",
+    "lvd_2": "ಸಾಮಾನ್ಯ ವೇಗ, ಇಂಗ್ಲಿಷ್ ಅಡಗಿದೆ: ನೋಡಲು 👁 ಒತ್ತಿ.",
+    "lvd_3": "ಆಡಿಯೋ ಮಾತ್ರ. ಪಠ್ಯ ಕೊನೆಯಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.",
+    "ta_lines": "{n} ಸಾಲುಗಳು",
+    "ta_peek": "ಇಂಗ್ಲಿಷ್ ತೋರಿಸಿ",
+    "ta_q": "ಪ್ರಶ್ನೆ {n}/{m}",
+    "ta_hear": "ಕೇಳಿ",
+    "ta_done": "ಕಥೆ ಮುಗಿಯಿತು",
+    "ta_retry": "ಇನ್ನೊಮ್ಮೆ ಕೇಳಿ",
+    "ta_score": "{m}ರಲ್ಲಿ {n} ಸರಿ",
+    "ta_stat_l": "ಸಾಲುಗಳು",
+    "ta_stat_q": "ಸರಿ",
+    "ta_again": "ಮತ್ತೆ ಕೇಳಿ",
+    "tale_morning": "ಶುಭೋದಯ",
+    "tale_shop": "ಅಂಗಡಿಯಲ್ಲಿ",
+    "tale_visit": "ಭೇಟಿ",
+    "tale_train": "ರೈಲಿನಲ್ಲಿ",
+    "tale_clinic": "ಕ್ಲಿನಿಕ್‌ನಲ್ಲಿ",
+    "tale_city": "ನಗರದಲ್ಲಿ",
+    "tale_job": "ಹೊಸ ಕೆಲಸ",
+    "tale_rain": "ಮಳೆಯ ದಿನ",
+    "tale_fest": "ಹಬ್ಬದ ಖರೀದಿ",
+    "gr_wo": "ಪದ ಕ್ರಮ",
+    "gr_pp": "ವಿಭಕ್ತಿ ಪ್ರತ್ಯಯಗಳು",
+    "gr_gn": "ಲಿಂಗ",
+    "gr_sec": "60 ಸೆಕೆಂಡ್",
+    "gr_try": "ಪ್ರಯತ್ನಿಸಿ",
+    "gr_try_n": "ಉದಾಹರಣೆಯ ಪದಗಳನ್ನು ಕ್ರಮದಲ್ಲಿ ಇಡಿ.",
+    "gr_none": "ಈ ಭಾಷೆಗೆ ಇನ್ನೂ ಕಾರ್ಡ್ ಇಲ್ಲ.",
+    "pk_emergency": "ತುರ್ತು",
+    "pk_health": "ಆರೋಗ್ಯ",
+    "pk_transport": "ಸಾರಿಗೆ",
+    "pk_stay": "ವಾಸ್ತವ್ಯ",
+    "pk_food": "ಆಹಾರ",
+    "pk_money": "ಹಣ",
+    "pk_talk": "ಮಾತು",
+    "pk_time": "ಸಮಯ ಮತ್ತು ಸಂಖ್ಯೆಗಳು",
+    "sv_print": "ಮುದ್ರಿಸಿ",
+    "sv_copy": "ನಕಲಿಸಿ",
+    "sv_copied": "ನಕಲಾಯಿತು",
+    "sv_show": "ದೊಡ್ಡದಾಗಿ ತೋರಿಸಿ",
+    "bd_lane": "ನಿಮ್ಮ ವಾಕ್ಯ",
+    "bd_tray": "ಪದ ಟೈಲ್‌ಗಳು",
+    "bd_reset": "ಮರುಹೊಂದಿಸಿ",
+    "bd_all": "ಮೊದಲು ಪ್ರತಿ ಪದವನ್ನೂ ಇಡಿ.",
+    "bd_right": "ಸರಿ!",
+    "bd_wrong": "ಇನ್ನೂ ಅಲ್ಲ. ಹಸಿರು ಟೈಲ್‌ಗಳು ಸರಿಯಾದ ಸ್ಥಳದಲ್ಲಿವೆ.",
+    "bd_finish": "ಮುಗಿಸಿ",
+    "bd_done": "ಸುತ್ತು ಮುಗಿಯಿತು",
+    "bd_first": "{m}ರಲ್ಲಿ {n} ಮೊದಲ ಪ್ರಯತ್ನದಲ್ಲೇ ಸರಿ",
+    "bd_stat_r": "ಸುತ್ತುಗಳು",
+    "bd_stat_f": "ಮೊದಲ ಪ್ರಯತ್ನ",
+    "bd_again": "ಹೊಸ ಸುತ್ತು",
+    "check": "ಪರಿಶೀಲಿಸಿ",
+    "scDraw": "ಬರೆಯುವುದನ್ನು ನೋಡಿ",
+    "set_season": "ಋತುವಿನ ಸ್ಪರ್ಶ",
+    "gNote": "ಈ ವಾಕ್ಯಗಳು ಮತ್ತು ನಿಯಮಗಳು ಕರಡು. ದಯವಿಟ್ಟು ಮಾತೃಭಾಷಿಕರಿಂದ ಪರಿಶೀಲಿಸಿ.",
+    "ms_s": "{n} ದಿನಗಳ ಸತತ!",
+    "ms_w": "{n} ಪದಗಳು ತಿಳಿದವು!",
+    "ms_c": "ಭಾಷಾ ಸ್ಕೋರ್ {n}!",
+    "ms_sub_s": "ನಿಮ್ಮ ದೀಪ ಉರಿಯುತ್ತಲೇ ಇದೆ.",
+    "ms_sub_w": "ಮೈನಾಗೆ ನಿಮ್ಮ ಬಗ್ಗೆ ಹೆಮ್ಮೆ.",
+    "ms_sub_c": "ಪ್ರತಿ ಅಂಕವೂ ನಿಮ್ಮ ಸಾಧನದಲ್ಲೇ ಇರುತ್ತದೆ."
   };
   I.ta = {
     "skip": "உள்ளடக்கத்துக்குச் செல்லவும்",
@@ -4199,7 +4779,151 @@
     "vq_basic": "அடிப்படை ஆஃப்லைன் குரல் (இயந்திரம் போல்)",
     "vq_none": "இன்னும் குரல் இல்லை",
     "vq_help_h": "இன்னும் இயல்பான குரல் வேண்டுமா?",
-    "vq_help": "குரல்கள் உங்கள் உலாவி, சாதனத்திலிருந்து வருகின்றன, Bhasha-விலிருந்து அல்ல. Microsoft Edge, Chrome பல மொழிகளுக்கு இலவச இயல்பான குரல்களைத் தருகின்றன. Windows: அமைப்புகள், நேரம் மற்றும் மொழி, பேச்சு, குரல்களைச் சேர்க்கவும். Android: அமைப்புகள், Text-to-speech, Google, குரல் தரவை நிறுவவும். iPhone, Mac: அமைப்புகள், அணுகல்தன்மை, Spoken Content, Voices, Enhanced அல்லது Premium குரலைப் பதிவிறக்கவும். பின்னர் Bhasha-வை மீண்டும் ஏற்றி இங்கே குரலைத் தேர்ந்தெடுங்கள். இல்லையெனில் Bhasha அடிப்படை ஆஃப்லைன் குரலைப் பயன்படுத்தும், அது இயந்திரம் போல் ஒலிக்கும்."
+    "vq_help": "குரல்கள் உங்கள் உலாவி, சாதனத்திலிருந்து வருகின்றன, Bhasha-விலிருந்து அல்ல. Microsoft Edge, Chrome பல மொழிகளுக்கு இலவச இயல்பான குரல்களைத் தருகின்றன. Windows: அமைப்புகள், நேரம் மற்றும் மொழி, பேச்சு, குரல்களைச் சேர்க்கவும். Android: அமைப்புகள், Text-to-speech, Google, குரல் தரவை நிறுவவும். iPhone, Mac: அமைப்புகள், அணுகல்தன்மை, Spoken Content, Voices, Enhanced அல்லது Premium குரலைப் பதிவிறக்கவும். பின்னர் Bhasha-வை மீண்டும் ஏற்றி இங்கே குரலைத் தேர்ந்தெடுங்கள். இல்லையெனில் Bhasha அடிப்படை ஆஃப்லைன் குரலைப் பயன்படுத்தும், அது இயந்திரம் போல் ஒலிக்கும்.",
+    "nav_journey": "பயணம்",
+    "nav_audio": "ஆடியோ பாடங்கள்",
+    "nav_roleplay": "பாத்திர நடிப்பு",
+    "nav_tales": "ஆடியோ கதைகள்",
+    "nav_grammar": "இலக்கண அட்டைகள்",
+    "nav_survival": "அவசர வாக்கியங்கள்",
+    "nav_build": "வாக்கியம் அமை",
+    "nav_more": "மேலும்",
+    "nav_less": "குறைவு",
+    "cJourney": "சொற்றொடர் நூலில் ஒரு பாதை, உங்கள் மொழி மதிப்பெண்.",
+    "cAudio": "கைகள் தேவையற்ற பாடங்கள்: கேளுங்கள், சொல்லுங்கள், திரும்பச் சொல்லுங்கள்.",
+    "cRoleplay": "உங்கள் பதில் அடுத்த பேச்சை மாற்றும் காட்சிகள்.",
+    "cTales": "மூன்று நிலைகளில் சிறு ஆடியோ கதைகள்.",
+    "cGrammar": "சொல் வரிசை, வேற்றுமை உருபுகள், பாலினம்: 60 வினாடிகளில்.",
+    "cSurvival": "அவசரம், உடல்நலம், பயணம், பணத்துக்கான வாக்கியங்கள்.",
+    "cBuild": "சொற்களை சரியான வரிசையில் இழுத்து வையுங்கள்.",
+    "alLede": "கைகள் தேவையற்ற பாடங்கள்: கேளுங்கள், சொல்லுங்கள், மீண்டும் கேளுங்கள்.",
+    "rpLede": "ஒரு காட்சியைத் தேர்ந்தெடுங்கள். உங்கள் பதிலே எதிரில் இருப்பவர் சொல்வதை முடிவு செய்கிறது.",
+    "taLede": "ஒரு சிறு கதையைக் கேளுங்கள், பிறகு சில கேள்விகளுக்கு பதில் சொல்லுங்கள்.",
+    "grLede": "ஒரு நேரத்தில் ஒரு சிறு விதி, நீங்களே அமைக்கக்கூடிய எடுத்துக்காட்டுடன்.",
+    "svLede": "விரைவாகத் தேவைப்படும்போது வாக்கியங்கள்.",
+    "bdLede": "சொல் அட்டைகளை சரியான வரிசைக்கு இழுங்கள்.",
+    "jyLede": "சொற்றொடர் நூலில் உங்கள் பாதை, ஒரு நேரத்தில் 20 வாக்கியங்கள்.",
+    "sc_title": "மொழி மதிப்பெண்",
+    "sc_how": "மதிப்பெண் எப்படி கணக்கிடப்படுகிறது",
+    "sc_known": "தெரிந்த சொற்கள்",
+    "sc_saved": "சேமித்த சொற்கள்",
+    "sc_phrases": "பயிற்சி செய்த வாக்கியங்கள்",
+    "sc_roles": "பாத்திர நடிப்பு நட்சத்திரங்கள்",
+    "sc_tales": "முடித்த கதைகள்",
+    "sc_audio": "ஆடியோ பாடங்கள்",
+    "sc_build": "வாக்கிய அமைப்பு, இலக்கணம்",
+    "sc_note": "மதிப்பெண் 1000-க்கு, இந்தச் சாதனத்தில் மட்டுமே கணக்கிடப்படுகிறது.",
+    "jyNote": "ஒரு படியைத் தட்டினால் அதற்கான ஆடியோ பாடம் தொடங்கும்.",
+    "lamp_off": "தினசரி விளக்கு: இன்னும் ஏற்றப்படவில்லை ({n}/{m})",
+    "lamp_half": "தினசரி விளக்கு: எரியத் தொடங்குகிறது ({n}/{m})",
+    "lamp_lit": "தினசரி விளக்கு எரிகிறது ({n}/{m})",
+    "lamp_keep": "இன்று {m}-ல் {n} பயிற்சி செய்தீர்கள். விளக்கை ஏற்ற {m} அடையுங்கள்.",
+    "le_done": "சபாஷ்!",
+    "le_words": "நீங்கள் பயிற்சி செய்தவை",
+    "al_start": "பாடத்தைத் தொடங்கு",
+    "al_from": "இங்கிருந்து தொடங்கு",
+    "al_size": "நீளம்",
+    "al_n": "{n} வாக்கியங்கள்",
+    "al_pos": "{m}-ல் {n}",
+    "al_wake": "திரையை இயக்கத்தில் வை",
+    "al_pause": "இடைநிறுத்து",
+    "al_resume": "தொடர்",
+    "al_skip": "அடுத்த வாக்கியம்",
+    "al_listen": "கேளுங்கள்",
+    "al_try": "சொல்லிப் பாருங்கள்",
+    "al_repeat": "திரும்பச் சொல்லுங்கள்",
+    "al_again": "மீண்டும்",
+    "al_recall": "நினைவுபடுத்து",
+    "al_more": "அடுத்த பாடம்",
+    "al_done": "பாடம் முடிந்தது",
+    "al_done_sub": "ஒவ்வொரு வாக்கியத்தையும் கேட்டீர்கள், சொன்னீர்கள், நினைவுகூர்ந்தீர்கள்.",
+    "al_stat_p": "வாக்கியங்கள்",
+    "al_stat_s": "நிமிடங்கள்",
+    "al_note": "உங்கள் சாதனத்தின் குரல் பயன்படுத்தப்படுகிறது. இடைவெளிகளில் சத்தமாகச் சொல்லுங்கள். எதுவும் பதிவாகாது.",
+    "al_s1": "பொருளை ஆங்கிலத்தில் கேட்பீர்கள்.",
+    "al_s2": "இடைவெளியில், கேட்பதற்கு முன்பே வாக்கியத்தைச் சொல்ல முயலுங்கள்.",
+    "al_s3": "பிறகு மெதுவாகக் கேட்டு, திரும்பச் சொல்லுங்கள்.",
+    "al_s4": "சில வாக்கியங்களுக்கு ஒருமுறை, நினைவுச் சுற்று அவற்றைக் கலந்து கேட்கும்.",
+    "rp_back": "பின்",
+    "rp_hint": "ஆங்கிலம் காட்டு",
+    "rp_done": "காட்சி முடிந்தது",
+    "rp_mist": "தவறுகள்: {n}",
+    "rp_again": "மீண்டும் விளையாடு",
+    "rp_stat_t": "பதில்கள்",
+    "rp_stat_m": "தவறுகள்",
+    "role_cafe": "கஃபேயில்",
+    "role_market": "சந்தையில்",
+    "role_lost": "நகரத்தில் வழி தவறினீர்கள்",
+    "role_doctor": "மருத்துவரிடம்",
+    "role_hotel": "ஹோட்டலில்",
+    "role_dinner": "நண்பர் வீட்டில் இரவு உணவு",
+    "ta_level": "நிலை",
+    "lv_1": "முளை",
+    "lv_2": "இலை",
+    "lv_3": "மரம்",
+    "lvd_1": "மெதுவாக, முழு உரையுடன்.",
+    "lvd_2": "சாதாரண வேகம், ஆங்கிலம் மறைவு: பார்க்க 👁 தட்டுங்கள்.",
+    "lvd_3": "ஆடியோ மட்டும். உரை இறுதியில் தோன்றும்.",
+    "ta_lines": "{n} வரிகள்",
+    "ta_peek": "ஆங்கிலம் காட்டு",
+    "ta_q": "கேள்வி {n}/{m}",
+    "ta_hear": "கேள்",
+    "ta_done": "கதை முடிந்தது",
+    "ta_retry": "இன்னொரு முறை கேளுங்கள்",
+    "ta_score": "{m}-ல் {n} சரி",
+    "ta_stat_l": "வரிகள்",
+    "ta_stat_q": "சரி",
+    "ta_again": "மீண்டும் கேள்",
+    "tale_morning": "காலை வணக்கம்",
+    "tale_shop": "கடையில்",
+    "tale_visit": "ஒரு வருகை",
+    "tale_train": "ரயிலில்",
+    "tale_clinic": "மருத்துவமனையில்",
+    "tale_city": "நகரத்தில்",
+    "tale_job": "புதிய வேலை",
+    "tale_rain": "மழை நாள்",
+    "tale_fest": "பண்டிகை பொருள் வாங்குதல்",
+    "gr_wo": "சொல் வரிசை",
+    "gr_pp": "வேற்றுமை உருபுகள்",
+    "gr_gn": "பாலினம்",
+    "gr_sec": "60 வினாடிகள்",
+    "gr_try": "முயற்சி செய்",
+    "gr_try_n": "எடுத்துக்காட்டின் சொற்களை வரிசைப்படுத்துங்கள்.",
+    "gr_none": "இந்த மொழிக்கு இன்னும் அட்டை இல்லை.",
+    "pk_emergency": "அவசரம்",
+    "pk_health": "உடல்நலம்",
+    "pk_transport": "போக்குவரத்து",
+    "pk_stay": "தங்குமிடம்",
+    "pk_food": "உணவு",
+    "pk_money": "பணம்",
+    "pk_talk": "பேச்சு",
+    "pk_time": "நேரமும் எண்களும்",
+    "sv_print": "அச்சிடு",
+    "sv_copy": "நகலெடு",
+    "sv_copied": "நகலெடுக்கப்பட்டது",
+    "sv_show": "பெரிதாகக் காட்டு",
+    "bd_lane": "உங்கள் வாக்கியம்",
+    "bd_tray": "சொல் அட்டைகள்",
+    "bd_reset": "மீட்டமை",
+    "bd_all": "முதலில் ஒவ்வொரு சொல்லையும் வையுங்கள்.",
+    "bd_right": "சரி!",
+    "bd_wrong": "இன்னும் இல்லை. பச்சை அட்டைகள் சரியான இடத்தில் உள்ளன.",
+    "bd_finish": "முடி",
+    "bd_done": "சுற்று முடிந்தது",
+    "bd_first": "{m}-ல் {n} முதல் முயற்சியிலேயே சரி",
+    "bd_stat_r": "சுற்றுகள்",
+    "bd_stat_f": "முதல் முயற்சி",
+    "bd_again": "புதிய சுற்று",
+    "check": "சரிபார்",
+    "scDraw": "வரைவதைப் பாருங்கள்",
+    "set_season": "பருவகால அலங்காரம்",
+    "gNote": "இந்த வாக்கியங்களும் விதிகளும் வரைவுகள். தாய்மொழியாளரிடம் சரிபார்த்துக் கொள்ளுங்கள்.",
+    "ms_s": "{n} நாள் தொடர்ச்சி!",
+    "ms_w": "{n} சொற்கள் தெரிந்தன!",
+    "ms_c": "மொழி மதிப்பெண் {n}!",
+    "ms_sub_s": "உங்கள் விளக்கு எரிந்துகொண்டே இருக்கிறது.",
+    "ms_sub_w": "மைனாவுக்கு உங்களைப் பற்றி பெருமை.",
+    "ms_sub_c": "ஒவ்வொரு புள்ளியும் உங்கள் சாதனத்தில் மட்டுமே இருக்கும்."
   };
   I.ml = {
     "skip": "ഉള്ളടക്കത്തിലേക്ക് പോകുക",
@@ -4881,7 +5605,151 @@
     "vq_basic": "അടിസ്ഥാന ഓഫ്‌ലൈൻ ശബ്ദം (യന്ത്രം പോലെ)",
     "vq_none": "ഇതുവരെ ശബ്ദമില്ല",
     "vq_help_h": "കൂടുതൽ സ്വാഭാവിക ശബ്ദം വേണോ?",
-    "vq_help": "ശബ്ദങ്ങൾ നിങ്ങളുടെ ബ്രൗസറിൽ നിന്നും ഉപകരണത്തിൽ നിന്നുമാണ്, Bhasha-യിൽ നിന്നല്ല. Microsoft Edge, Chrome എന്നിവ പല ഭാഷകൾക്കും സൗജന്യ സ്വാഭാവിക ശബ്ദങ്ങൾ നൽകുന്നു. Windows: ക്രമീകരണങ്ങൾ, സമയവും ഭാഷയും, സ്പീച്ച്, ശബ്ദങ്ങൾ ചേർക്കുക. Android: ക്രമീകരണങ്ങൾ, Text-to-speech, Google, വോയ്സ് ഡാറ്റ ഇൻസ്റ്റാൾ ചെയ്യുക. iPhone, Mac: ക്രമീകരണങ്ങൾ, Accessibility, Spoken Content, Voices, Enhanced അല്ലെങ്കിൽ Premium ശബ്ദം ഡൗൺലോഡ് ചെയ്യുക. തുടർന്ന് Bhasha റീലോഡ് ചെയ്ത് ഇവിടെ ശബ്ദം തിരഞ്ഞെടുക്കുക. ഇല്ലെങ്കിൽ Bhasha അടിസ്ഥാന ഓഫ്‌ലൈൻ ശബ്ദം ഉപയോഗിക്കും, അത് യന്ത്രം പോലെ തോന്നും."
+    "vq_help": "ശബ്ദങ്ങൾ നിങ്ങളുടെ ബ്രൗസറിൽ നിന്നും ഉപകരണത്തിൽ നിന്നുമാണ്, Bhasha-യിൽ നിന്നല്ല. Microsoft Edge, Chrome എന്നിവ പല ഭാഷകൾക്കും സൗജന്യ സ്വാഭാവിക ശബ്ദങ്ങൾ നൽകുന്നു. Windows: ക്രമീകരണങ്ങൾ, സമയവും ഭാഷയും, സ്പീച്ച്, ശബ്ദങ്ങൾ ചേർക്കുക. Android: ക്രമീകരണങ്ങൾ, Text-to-speech, Google, വോയ്സ് ഡാറ്റ ഇൻസ്റ്റാൾ ചെയ്യുക. iPhone, Mac: ക്രമീകരണങ്ങൾ, Accessibility, Spoken Content, Voices, Enhanced അല്ലെങ്കിൽ Premium ശബ്ദം ഡൗൺലോഡ് ചെയ്യുക. തുടർന്ന് Bhasha റീലോഡ് ചെയ്ത് ഇവിടെ ശബ്ദം തിരഞ്ഞെടുക്കുക. ഇല്ലെങ്കിൽ Bhasha അടിസ്ഥാന ഓഫ്‌ലൈൻ ശബ്ദം ഉപയോഗിക്കും, അത് യന്ത്രം പോലെ തോന്നും.",
+    "nav_journey": "യാത്ര",
+    "nav_audio": "ഓഡിയോ പാഠങ്ങൾ",
+    "nav_roleplay": "റോൾ പ്ലേ",
+    "nav_tales": "ഓഡിയോ കഥകൾ",
+    "nav_grammar": "വ്യാകരണ കാർഡുകൾ",
+    "nav_survival": "അത്യാവശ്യ വാക്യങ്ങൾ",
+    "nav_build": "വാക്യം ഒരുക്കുക",
+    "nav_more": "കൂടുതൽ",
+    "nav_less": "കുറവ്",
+    "cJourney": "ഫ്രേസ്ബുക്കിലൂടെ ഒരു വഴി, നിങ്ങളുടെ ഭാഷാ സ്കോർ.",
+    "cAudio": "കൈ വേണ്ടാത്ത പാഠങ്ങൾ: കേൾക്കുക, പറയുക, ആവർത്തിക്കുക.",
+    "cRoleplay": "നിങ്ങളുടെ മറുപടി അടുത്തതിനെ മാറ്റുന്ന രംഗങ്ങൾ.",
+    "cTales": "മൂന്ന് തലങ്ങളിൽ ചെറിയ ഓഡിയോ കഥകൾ.",
+    "cGrammar": "പദക്രമം, വിഭക്തികൾ, ലിംഗം: 60 സെക്കൻഡിൽ.",
+    "cSurvival": "അടിയന്തരം, ആരോഗ്യം, യാത്ര, പണം എന്നിവയ്ക്കുള്ള വാക്യങ്ങൾ.",
+    "cBuild": "വാക്കുകൾ ശരിയായ ക്രമത്തിൽ വലിച്ചിടുക.",
+    "alLede": "കൈ വേണ്ടാത്ത പാഠങ്ങൾ: കേൾക്കുക, പറയുക, വീണ്ടും കേൾക്കുക.",
+    "rpLede": "ഒരു രംഗം തിരഞ്ഞെടുക്കുക. നിങ്ങളുടെ മറുപടിയാണ് മറ്റേയാൾ പറയുന്നത് തീരുമാനിക്കുന്നത്.",
+    "taLede": "ഒരു ചെറിയ കഥ കേൾക്കുക, പിന്നെ ചില ചോദ്യങ്ങൾക്ക് ഉത്തരം നൽകുക.",
+    "grLede": "ഒരു സമയം ഒരു ചെറിയ നിയമം, നിങ്ങൾ തന്നെ ഒരുക്കാവുന്ന ഉദാഹരണത്തോടെ.",
+    "svLede": "പെട്ടെന്ന് ആവശ്യമുള്ളപ്പോൾ വാക്യങ്ങൾ.",
+    "bdLede": "വാക്ക് ടൈലുകൾ ശരിയായ ക്രമത്തിലേക്ക് വലിച്ചിടുക.",
+    "jyLede": "ഫ്രേസ്ബുക്കിലൂടെ നിങ്ങളുടെ വഴി, ഒരു സമയം 20 വാക്യങ്ങൾ.",
+    "sc_title": "ഭാഷാ സ്കോർ",
+    "sc_how": "സ്കോർ എങ്ങനെ കണക്കാക്കുന്നു",
+    "sc_known": "അറിയാവുന്ന വാക്കുകൾ",
+    "sc_saved": "സേവ് ചെയ്ത വാക്കുകൾ",
+    "sc_phrases": "പരിശീലിച്ച വാക്യങ്ങൾ",
+    "sc_roles": "റോൾ പ്ലേ നക്ഷത്രങ്ങൾ",
+    "sc_tales": "പൂർത്തിയാക്കിയ കഥകൾ",
+    "sc_audio": "ഓഡിയോ പാഠങ്ങൾ",
+    "sc_build": "വാക്യ നിർമാണവും വ്യാകരണവും",
+    "sc_note": "സ്കോർ 1000-ൽ ആണ്, ഈ ഉപകരണത്തിൽ മാത്രമാണ് കണക്കാക്കുന്നത്.",
+    "jyNote": "ഒരു ഘട്ടത്തിൽ തൊട്ടാൽ അതിന്റെ ഓഡിയോ പാഠം തുടങ്ങും.",
+    "lamp_off": "ദിവസത്തെ വിളക്ക്: ഇതുവരെ തെളിഞ്ഞിട്ടില്ല ({n}/{m})",
+    "lamp_half": "ദിവസത്തെ വിളക്ക്: തെളിഞ്ഞുവരുന്നു ({n}/{m})",
+    "lamp_lit": "ദിവസത്തെ വിളക്ക് തെളിഞ്ഞു ({n}/{m})",
+    "lamp_keep": "ഇന്ന് {m}-ൽ {n} പരിശീലിച്ചു. വിളക്ക് തെളിക്കാൻ {m} എത്തുക.",
+    "le_done": "അഭിനന്ദനങ്ങൾ!",
+    "le_words": "നിങ്ങൾ പരിശീലിച്ചവ",
+    "al_start": "പാഠം തുടങ്ങുക",
+    "al_from": "ഇവിടെ നിന്ന് തുടങ്ങുക",
+    "al_size": "ദൈർഘ്യം",
+    "al_n": "{n} വാക്യങ്ങൾ",
+    "al_pos": "{m}-ൽ {n}",
+    "al_wake": "സ്ക്രീൻ ഓൺ ആയി നിലനിർത്തുക",
+    "al_pause": "നിർത്തുക",
+    "al_resume": "തുടരുക",
+    "al_skip": "അടുത്ത വാക്യം",
+    "al_listen": "കേൾക്കുക",
+    "al_try": "പറഞ്ഞുനോക്കൂ",
+    "al_repeat": "ആവർത്തിക്കുക",
+    "al_again": "വീണ്ടും",
+    "al_recall": "ഓർത്തെടുക്കുക",
+    "al_more": "അടുത്ത പാഠം",
+    "al_done": "പാഠം പൂർത്തിയായി",
+    "al_done_sub": "ഓരോ വാക്യവും നിങ്ങൾ കേട്ടു, പറഞ്ഞു, ഓർത്തെടുത്തു.",
+    "al_stat_p": "വാക്യങ്ങൾ",
+    "al_stat_s": "മിനിറ്റ്",
+    "al_note": "നിങ്ങളുടെ ഉപകരണത്തിലെ ശബ്ദം ഉപയോഗിക്കുന്നു. ഇടവേളകളിൽ ഉറക്കെ പറയുക. ഒന്നും റെക്കോർഡ് ചെയ്യില്ല.",
+    "al_s1": "അർത്ഥം ഇംഗ്ലീഷിൽ കേൾക്കും.",
+    "al_s2": "ഇടവേളയിൽ, കേൾക്കുന്നതിനു മുമ്പ് വാക്യം പറയാൻ ശ്രമിക്കുക.",
+    "al_s3": "പിന്നെ പതുക്കെ കേട്ട് ആവർത്തിക്കുക.",
+    "al_s4": "ഓരോ കുറച്ച് വാക്യങ്ങൾക്കും ശേഷം ഓർമ്മപ്പരീക്ഷ അവയെ കലർത്തി ചോദിക്കും.",
+    "rp_back": "തിരികെ",
+    "rp_hint": "ഇംഗ്ലീഷ് കാണിക്കുക",
+    "rp_done": "രംഗം പൂർത്തിയായി",
+    "rp_mist": "തെറ്റുകൾ: {n}",
+    "rp_again": "വീണ്ടും കളിക്കുക",
+    "rp_stat_t": "മറുപടികൾ",
+    "rp_stat_m": "തെറ്റുകൾ",
+    "role_cafe": "കഫേയിൽ",
+    "role_market": "ചന്തയിൽ",
+    "role_lost": "നഗരത്തിൽ വഴിതെറ്റി",
+    "role_doctor": "ഡോക്ടറുടെ അടുത്ത്",
+    "role_hotel": "ഹോട്ടലിൽ",
+    "role_dinner": "സുഹൃത്തിന്റെ വീട്ടിൽ അത്താഴം",
+    "ta_level": "തലം",
+    "lv_1": "മുള",
+    "lv_2": "ഇല",
+    "lv_3": "മരം",
+    "lvd_1": "പതുക്കെ, പൂർണ്ണ എഴുത്തോടെ.",
+    "lvd_2": "സാധാരണ വേഗം, ഇംഗ്ലീഷ് മറച്ചിരിക്കുന്നു: നോക്കാൻ 👁 തൊടുക.",
+    "lvd_3": "ഓഡിയോ മാത്രം. എഴുത്ത് അവസാനം കാണിക്കും.",
+    "ta_lines": "{n} വരികൾ",
+    "ta_peek": "ഇംഗ്ലീഷ് കാണിക്കുക",
+    "ta_q": "ചോദ്യം {n}/{m}",
+    "ta_hear": "കേൾക്കുക",
+    "ta_done": "കഥ പൂർത്തിയായി",
+    "ta_retry": "ഒരിക്കൽ കൂടി കേൾക്കുക",
+    "ta_score": "{m}-ൽ {n} ശരി",
+    "ta_stat_l": "വരികൾ",
+    "ta_stat_q": "ശരി",
+    "ta_again": "വീണ്ടും കേൾക്കുക",
+    "tale_morning": "സുപ്രഭാതം",
+    "tale_shop": "കടയിൽ",
+    "tale_visit": "ഒരു സന്ദർശനം",
+    "tale_train": "ട്രെയിനിൽ",
+    "tale_clinic": "ക്ലിനിക്കിൽ",
+    "tale_city": "നഗരത്തിൽ",
+    "tale_job": "പുതിയ ജോലി",
+    "tale_rain": "മഴയുള്ള ദിവസം",
+    "tale_fest": "ഉത്സവ ഷോപ്പിംഗ്",
+    "gr_wo": "പദക്രമം",
+    "gr_pp": "വിഭക്തികൾ",
+    "gr_gn": "ലിംഗം",
+    "gr_sec": "60 സെക്കൻഡ്",
+    "gr_try": "ശ്രമിച്ചു നോക്കൂ",
+    "gr_try_n": "ഉദാഹരണത്തിലെ വാക്കുകൾ ക്രമത്തിൽ വയ്ക്കുക.",
+    "gr_none": "ഈ ഭാഷയ്ക്ക് ഇതുവരെ കാർഡ് ഇല്ല.",
+    "pk_emergency": "അടിയന്തരം",
+    "pk_health": "ആരോഗ്യം",
+    "pk_transport": "ഗതാഗതം",
+    "pk_stay": "താമസം",
+    "pk_food": "ഭക്ഷണം",
+    "pk_money": "പണം",
+    "pk_talk": "സംസാരം",
+    "pk_time": "സമയവും സംഖ്യകളും",
+    "sv_print": "പ്രിന്റ്",
+    "sv_copy": "പകർത്തുക",
+    "sv_copied": "പകർത്തി",
+    "sv_show": "വലുതായി കാണിക്കുക",
+    "bd_lane": "നിങ്ങളുടെ വാക്യം",
+    "bd_tray": "വാക്ക് ടൈലുകൾ",
+    "bd_reset": "റീസെറ്റ്",
+    "bd_all": "ആദ്യം എല്ലാ വാക്കുകളും വയ്ക്കുക.",
+    "bd_right": "ശരി!",
+    "bd_wrong": "ഇതുവരെ ശരിയായില്ല. പച്ച ടൈലുകൾ ശരിയായ സ്ഥാനത്താണ്.",
+    "bd_finish": "അവസാനിപ്പിക്കുക",
+    "bd_done": "റൗണ്ട് പൂർത്തിയായി",
+    "bd_first": "{m}-ൽ {n} ആദ്യ ശ്രമത്തിൽ ശരി",
+    "bd_stat_r": "റൗണ്ടുകൾ",
+    "bd_stat_f": "ആദ്യ ശ്രമം",
+    "bd_again": "പുതിയ റൗണ്ട്",
+    "check": "പരിശോധിക്കുക",
+    "scDraw": "വരയ്ക്കുന്നത് കാണുക",
+    "set_season": "സീസണൽ അലങ്കാരം",
+    "gNote": "ഈ വാക്യങ്ങളും നിയമങ്ങളും കരടുകളാണ്. ഒരു മാതൃഭാഷക്കാരനെക്കൊണ്ട് പരിശോധിപ്പിക്കുക.",
+    "ms_s": "{n} ദിവസം തുടർച്ചയായി!",
+    "ms_w": "{n} വാക്കുകൾ അറിയാം!",
+    "ms_c": "ഭാഷാ സ്കോർ {n}!",
+    "ms_sub_s": "നിങ്ങളുടെ വിളക്ക് തെളിഞ്ഞുതന്നെ നിൽക്കുന്നു.",
+    "ms_sub_w": "മൈനയ്ക്ക് നിങ്ങളെക്കുറിച്ച് അഭിമാനം.",
+    "ms_sub_c": "ഓരോ പോയിന്റും നിങ്ങളുടെ ഉപകരണത്തിൽ മാത്രമാണ്."
   };
   I.bn = {
     "skip": "মূল বিষয়ে যান",
@@ -5563,7 +6431,151 @@
     "vq_basic": "মৌলিক অফলাইন কণ্ঠ (যান্ত্রিক)",
     "vq_none": "এখনো কণ্ঠ নেই",
     "vq_help_h": "আরও স্বাভাবিক কণ্ঠ চান?",
-    "vq_help": "কণ্ঠ আসে আপনার ব্রাউজার ও ডিভাইস থেকে, Bhasha থেকে নয়। Microsoft Edge ও Chrome অনেক ভাষার জন্য বিনামূল্যে স্বাভাবিক কণ্ঠ দেয়। Windows: সেটিংস, সময় ও ভাষা, স্পিচ, কণ্ঠ যোগ করুন। Android: সেটিংস, Text-to-speech, Google, ভয়েস ডেটা ইনস্টল করুন। iPhone ও Mac: সেটিংস, Accessibility, Spoken Content, Voices, Enhanced বা Premium কণ্ঠ ডাউনলোড করুন। তারপর Bhasha রিলোড করে এখানে কণ্ঠ বেছে নিন। না থাকলে Bhasha মৌলিক অফলাইন কণ্ঠ ব্যবহার করে, যা যান্ত্রিক শোনায়।"
+    "vq_help": "কণ্ঠ আসে আপনার ব্রাউজার ও ডিভাইস থেকে, Bhasha থেকে নয়। Microsoft Edge ও Chrome অনেক ভাষার জন্য বিনামূল্যে স্বাভাবিক কণ্ঠ দেয়। Windows: সেটিংস, সময় ও ভাষা, স্পিচ, কণ্ঠ যোগ করুন। Android: সেটিংস, Text-to-speech, Google, ভয়েস ডেটা ইনস্টল করুন। iPhone ও Mac: সেটিংস, Accessibility, Spoken Content, Voices, Enhanced বা Premium কণ্ঠ ডাউনলোড করুন। তারপর Bhasha রিলোড করে এখানে কণ্ঠ বেছে নিন। না থাকলে Bhasha মৌলিক অফলাইন কণ্ঠ ব্যবহার করে, যা যান্ত্রিক শোনায়।",
+    "nav_journey": "যাত্রা",
+    "nav_audio": "অডিও পাঠ",
+    "nav_roleplay": "ভূমিকা অভিনয়",
+    "nav_tales": "অডিও গল্প",
+    "nav_grammar": "ব্যাকরণ কার্ড",
+    "nav_survival": "জরুরি বাক্য",
+    "nav_build": "বাক্য গড়ুন",
+    "nav_more": "আরও",
+    "nav_less": "কম",
+    "cJourney": "বাক্যবইয়ের মধ্য দিয়ে একটি পথ এবং আপনার ভাষা স্কোর।",
+    "cAudio": "হাত-মুক্ত পাঠ: শুনুন, বলুন, আবার বলুন।",
+    "cRoleplay": "যেসব দৃশ্যে আপনার উত্তর পরের কথা বদলে দেয়।",
+    "cTales": "তিনটি স্তরে ছোট অডিও গল্প।",
+    "cGrammar": "শব্দক্রম, বিভক্তি ও লিঙ্গ: ৬০ সেকেন্ডে।",
+    "cSurvival": "জরুরি অবস্থা, স্বাস্থ্য, ভ্রমণ ও টাকার বাক্য।",
+    "cBuild": "শব্দগুলো টেনে সঠিক ক্রমে সাজান।",
+    "alLede": "হাত-মুক্ত পাঠ: শুনুন, বলুন, আবার শুনুন।",
+    "rpLede": "একটি দৃশ্য বেছে নিন। আপনার উত্তরই ঠিক করে অন্যজন কী বলবে।",
+    "taLede": "একটি ছোট গল্প শুনুন, তারপর কয়েকটি প্রশ্নের উত্তর দিন।",
+    "grLede": "একবারে একটি ছোট নিয়ম, নিজে সাজানোর মতো উদাহরণসহ।",
+    "svLede": "দ্রুত দরকার হলে বাক্যগুলো।",
+    "bdLede": "শব্দ-টাইলগুলো টেনে সঠিক ক্রমে সাজান।",
+    "jyLede": "বাক্যবইয়ের মধ্য দিয়ে আপনার পথ, একবারে ২০টি বাক্য।",
+    "sc_title": "ভাষা স্কোর",
+    "sc_how": "স্কোর কীভাবে গোনা হয়",
+    "sc_known": "জানা শব্দ",
+    "sc_saved": "সংরক্ষিত শব্দ",
+    "sc_phrases": "অনুশীলন করা বাক্য",
+    "sc_roles": "ভূমিকা অভিনয়ের তারা",
+    "sc_tales": "শেষ করা গল্প",
+    "sc_audio": "অডিও পাঠ",
+    "sc_build": "বাক্য গঠন ও ব্যাকরণ",
+    "sc_note": "স্কোর ১০০০-এর মধ্যে এবং শুধু এই ডিভাইসেই গোনা হয়।",
+    "jyNote": "একটি ধাপে ট্যাপ করলে তার অডিও পাঠ শুরু হবে।",
+    "lamp_off": "দৈনিক প্রদীপ: এখনো জ্বলেনি ({n}/{m})",
+    "lamp_half": "দৈনিক প্রদীপ: জ্বলতে শুরু করেছে ({n}/{m})",
+    "lamp_lit": "দৈনিক প্রদীপ জ্বলেছে ({n}/{m})",
+    "lamp_keep": "আজ {m}-এর মধ্যে {n} অনুশীলন হয়েছে। প্রদীপ জ্বালাতে {m} পূর্ণ করুন।",
+    "le_done": "শাবাশ!",
+    "le_words": "আপনি যা অনুশীলন করেছেন",
+    "al_start": "পাঠ শুরু করুন",
+    "al_from": "এখান থেকে শুরু",
+    "al_size": "দৈর্ঘ্য",
+    "al_n": "{n}টি বাক্য",
+    "al_pos": "{m}-এর {n}",
+    "al_wake": "স্ক্রিন চালু রাখুন",
+    "al_pause": "থামান",
+    "al_resume": "চালিয়ে যান",
+    "al_skip": "পরের বাক্য",
+    "al_listen": "শুনুন",
+    "al_try": "বলে দেখুন",
+    "al_repeat": "আবার বলুন",
+    "al_again": "আবার",
+    "al_recall": "মনে করুন",
+    "al_more": "পরের পাঠ",
+    "al_done": "পাঠ সম্পূর্ণ",
+    "al_done_sub": "প্রতিটি বাক্য আপনি শুনেছেন, বলেছেন ও মনে করেছেন।",
+    "al_stat_p": "বাক্য",
+    "al_stat_s": "মিনিট",
+    "al_note": "আপনার ডিভাইসের কণ্ঠ ব্যবহার হয়। বিরতিতে জোরে বলুন। কিছুই রেকর্ড হয় না।",
+    "al_s1": "অর্থ ইংরেজিতে শুনবেন।",
+    "al_s2": "বিরতিতে, শোনার আগে বাক্যটি বলার চেষ্টা করুন।",
+    "al_s3": "তারপর ধীরে শুনে আবার বলুন।",
+    "al_s4": "কয়েকটি বাক্য পরপর একটি স্মরণ-রাউন্ড সেগুলো মিশিয়ে জিজ্ঞেস করে।",
+    "rp_back": "পিছনে",
+    "rp_hint": "ইংরেজি দেখান",
+    "rp_done": "দৃশ্য সম্পূর্ণ",
+    "rp_mist": "ভুল: {n}",
+    "rp_again": "আবার খেলুন",
+    "rp_stat_t": "উত্তর",
+    "rp_stat_m": "ভুল",
+    "role_cafe": "ক্যাফেতে",
+    "role_market": "বাজারে",
+    "role_lost": "শহরে পথ হারিয়েছেন",
+    "role_doctor": "ডাক্তারের কাছে",
+    "role_hotel": "হোটেলে",
+    "role_dinner": "বন্ধুর বাড়িতে নৈশভোজ",
+    "ta_level": "স্তর",
+    "lv_1": "অঙ্কুর",
+    "lv_2": "পাতা",
+    "lv_3": "গাছ",
+    "lvd_1": "ধীরে, পুরো লেখাসহ।",
+    "lvd_2": "স্বাভাবিক গতি, ইংরেজি লুকানো: দেখতে 👁 চাপুন।",
+    "lvd_3": "শুধু অডিও। লেখা শেষে দেখা যাবে।",
+    "ta_lines": "{n}টি লাইন",
+    "ta_peek": "ইংরেজি দেখান",
+    "ta_q": "প্রশ্ন {n}/{m}",
+    "ta_hear": "শুনুন",
+    "ta_done": "গল্প সম্পূর্ণ",
+    "ta_retry": "আরেকবার শুনুন",
+    "ta_score": "{m}-এর {n}টি ঠিক",
+    "ta_stat_l": "লাইন",
+    "ta_stat_q": "ঠিক",
+    "ta_again": "আবার শুনুন",
+    "tale_morning": "সুপ্রভাত",
+    "tale_shop": "দোকানে",
+    "tale_visit": "একটি সাক্ষাৎ",
+    "tale_train": "ট্রেনে",
+    "tale_clinic": "ক্লিনিকে",
+    "tale_city": "শহরে",
+    "tale_job": "নতুন চাকরি",
+    "tale_rain": "বৃষ্টির দিন",
+    "tale_fest": "উৎসবের কেনাকাটা",
+    "gr_wo": "শব্দক্রম",
+    "gr_pp": "বিভক্তি ও অনুসর্গ",
+    "gr_gn": "লিঙ্গ",
+    "gr_sec": "৬০ সেকেন্ড",
+    "gr_try": "চেষ্টা করুন",
+    "gr_try_n": "উদাহরণের শব্দগুলো ক্রমে সাজান।",
+    "gr_none": "এই ভাষার জন্য এখনো কার্ড নেই।",
+    "pk_emergency": "জরুরি",
+    "pk_health": "স্বাস্থ্য",
+    "pk_transport": "যাতায়াত",
+    "pk_stay": "থাকা",
+    "pk_food": "খাবার",
+    "pk_money": "টাকা",
+    "pk_talk": "কথাবার্তা",
+    "pk_time": "সময় ও সংখ্যা",
+    "sv_print": "প্রিন্ট",
+    "sv_copy": "কপি",
+    "sv_copied": "কপি হয়েছে",
+    "sv_show": "বড় করে দেখান",
+    "bd_lane": "আপনার বাক্য",
+    "bd_tray": "শব্দ-টাইল",
+    "bd_reset": "রিসেট",
+    "bd_all": "আগে প্রতিটি শব্দ বসান।",
+    "bd_right": "ঠিক!",
+    "bd_wrong": "এখনো নয়। সবুজ টাইলগুলো ঠিক জায়গায় আছে।",
+    "bd_finish": "শেষ করুন",
+    "bd_done": "রাউন্ড সম্পূর্ণ",
+    "bd_first": "{m}-এর {n}টি প্রথমবারেই ঠিক",
+    "bd_stat_r": "রাউন্ড",
+    "bd_stat_f": "প্রথম চেষ্টা",
+    "bd_again": "নতুন রাউন্ড",
+    "check": "যাচাই করুন",
+    "scDraw": "আঁকা দেখুন",
+    "set_season": "মৌসুমী ছোঁয়া",
+    "gNote": "এই বাক্য ও নিয়মগুলো খসড়া। অনুগ্রহ করে মাতৃভাষীকে দিয়ে যাচাই করিয়ে নিন।",
+    "ms_s": "টানা {n} দিন!",
+    "ms_w": "{n}টি শব্দ জানা!",
+    "ms_c": "ভাষা স্কোর {n}!",
+    "ms_sub_s": "আপনার প্রদীপ জ্বলতেই থাকছে।",
+    "ms_sub_w": "ময়নার আপনাকে নিয়ে গর্ব হচ্ছে।",
+    "ms_sub_c": "প্রতিটি পয়েন্ট শুধু আপনার ডিভাইসেই থাকে।"
   };
   I.mr = {
     "skip": "मुख्य मजकुराकडे जा",
@@ -6245,7 +7257,151 @@
     "vq_basic": "मूलभूत ऑफलाइन आवाज (यांत्रिक)",
     "vq_none": "अजून आवाज नाही",
     "vq_help_h": "अधिक नैसर्गिक आवाज हवा आहे का?",
-    "vq_help": "आवाज तुमच्या ब्राउझर आणि डिव्हाइसमधून येतात, Bhasha मधून नाही. Microsoft Edge आणि Chrome अनेक भाषांसाठी मोफत नैसर्गिक आवाज देतात. Windows: सेटिंग्ज, वेळ आणि भाषा, स्पीच, आवाज जोडा. Android: सेटिंग्ज, Text-to-speech, Google, व्हॉइस डेटा इन्स्टॉल करा. iPhone आणि Mac: सेटिंग्ज, Accessibility, Spoken Content, Voices, Enhanced किंवा Premium आवाज डाउनलोड करा. मग Bhasha रीलोड करून येथे आवाज निवडा. नसल्यास Bhasha मूलभूत ऑफलाइन आवाज वापरते, तो यांत्रिक वाटतो."
+    "vq_help": "आवाज तुमच्या ब्राउझर आणि डिव्हाइसमधून येतात, Bhasha मधून नाही. Microsoft Edge आणि Chrome अनेक भाषांसाठी मोफत नैसर्गिक आवाज देतात. Windows: सेटिंग्ज, वेळ आणि भाषा, स्पीच, आवाज जोडा. Android: सेटिंग्ज, Text-to-speech, Google, व्हॉइस डेटा इन्स्टॉल करा. iPhone आणि Mac: सेटिंग्ज, Accessibility, Spoken Content, Voices, Enhanced किंवा Premium आवाज डाउनलोड करा. मग Bhasha रीलोड करून येथे आवाज निवडा. नसल्यास Bhasha मूलभूत ऑफलाइन आवाज वापरते, तो यांत्रिक वाटतो.",
+    "nav_journey": "प्रवास",
+    "nav_audio": "ऑडिओ धडे",
+    "nav_roleplay": "भूमिका अभिनय",
+    "nav_tales": "ऑडिओ गोष्टी",
+    "nav_grammar": "व्याकरण कार्ड",
+    "nav_survival": "आवश्यक वाक्ये",
+    "nav_build": "वाक्य रचा",
+    "nav_more": "अधिक",
+    "nav_less": "कमी",
+    "cJourney": "वाक्यपुस्तकातून एक वाट आणि तुमचा भाषा स्कोअर.",
+    "cAudio": "हात मोकळे ठेवणारे धडे: ऐका, बोला, पुन्हा म्हणा.",
+    "cRoleplay": "तुमचे उत्तर पुढचे बोलणे बदलणारी दृश्ये.",
+    "cTales": "तीन पातळ्यांवरील छोट्या ऑडिओ गोष्टी.",
+    "cGrammar": "शब्दक्रम, विभक्ती आणि लिंग: ६० सेकंदांत.",
+    "cSurvival": "आणीबाणी, आरोग्य, प्रवास आणि पैशांची वाक्ये.",
+    "cBuild": "शब्द ओढून योग्य क्रमात लावा.",
+    "alLede": "हात मोकळे ठेवणारे धडे: ऐका, बोला, पुन्हा ऐका.",
+    "rpLede": "एक दृश्य निवडा. तुमचे उत्तर ठरवते की समोरची व्यक्ती काय म्हणेल.",
+    "taLede": "एक छोटी गोष्ट ऐका, मग काही प्रश्नांची उत्तरे द्या.",
+    "grLede": "एका वेळी एक छोटा नियम, आणि तुम्ही स्वतः रचू शकाल असे उदाहरण.",
+    "svLede": "तातडीने गरज असताना लागणारी वाक्ये.",
+    "bdLede": "शब्दांच्या पट्ट्या ओढून योग्य क्रमात लावा.",
+    "jyLede": "वाक्यपुस्तकातून तुमची वाट, एका वेळी २० वाक्ये.",
+    "sc_title": "भाषा स्कोअर",
+    "sc_how": "स्कोअर कसा मोजला जातो",
+    "sc_known": "माहीत शब्द",
+    "sc_saved": "जतन केलेले शब्द",
+    "sc_phrases": "सराव केलेली वाक्ये",
+    "sc_roles": "भूमिका अभिनयाचे तारे",
+    "sc_tales": "पूर्ण केलेल्या गोष्टी",
+    "sc_audio": "ऑडिओ धडे",
+    "sc_build": "वाक्यरचना आणि व्याकरण",
+    "sc_note": "स्कोअर १००० पैकी आहे आणि फक्त या डिव्हाइसवर मोजला जातो.",
+    "jyNote": "एखाद्या टप्प्यावर टॅप करा, त्याचा ऑडिओ धडा सुरू होईल.",
+    "lamp_off": "दैनंदिन दिवा: अजून पेटलेला नाही ({n}/{m})",
+    "lamp_half": "दैनंदिन दिवा: पेटू लागला आहे ({n}/{m})",
+    "lamp_lit": "दैनंदिन दिवा पेटला ({n}/{m})",
+    "lamp_keep": "आज {m} पैकी {n} सराव झाला. दिवा पेटवण्यासाठी {m} गाठा.",
+    "le_done": "शाब्बास!",
+    "le_words": "तुम्ही सराव केलेले",
+    "al_start": "धडा सुरू करा",
+    "al_from": "येथून सुरू करा",
+    "al_size": "कालावधी",
+    "al_n": "{n} वाक्ये",
+    "al_pos": "{m} पैकी {n}",
+    "al_wake": "स्क्रीन चालू ठेवा",
+    "al_pause": "थांबवा",
+    "al_resume": "पुढे चालू ठेवा",
+    "al_skip": "पुढचे वाक्य",
+    "al_listen": "ऐका",
+    "al_try": "म्हणून पहा",
+    "al_repeat": "पुन्हा म्हणा",
+    "al_again": "पुन्हा",
+    "al_recall": "आठवा",
+    "al_more": "पुढचा धडा",
+    "al_done": "धडा पूर्ण झाला",
+    "al_done_sub": "तुम्ही प्रत्येक वाक्य ऐकले, म्हटले आणि आठवले.",
+    "al_stat_p": "वाक्ये",
+    "al_stat_s": "मिनिटे",
+    "al_note": "तुमच्या डिव्हाइसचा आवाज वापरला जातो. विरामात मोठ्याने बोला. काहीही रेकॉर्ड होत नाही.",
+    "al_s1": "तुम्ही अर्थ इंग्रजीत ऐकता.",
+    "al_s2": "विरामात, ऐकण्यापूर्वी वाक्य म्हणण्याचा प्रयत्न करा.",
+    "al_s3": "मग हळू ऐका आणि पुन्हा म्हणा.",
+    "al_s4": "काही वाक्यांनंतर आठवण्याची फेरी ती मिसळून विचारते.",
+    "rp_back": "मागे",
+    "rp_hint": "इंग्रजी दाखवा",
+    "rp_done": "दृश्य पूर्ण झाले",
+    "rp_mist": "चुका: {n}",
+    "rp_again": "पुन्हा खेळा",
+    "rp_stat_t": "उत्तरे",
+    "rp_stat_m": "चुका",
+    "role_cafe": "कॅफेमध्ये",
+    "role_market": "बाजारात",
+    "role_lost": "शहरात वाट चुकलात",
+    "role_doctor": "डॉक्टरांकडे",
+    "role_hotel": "हॉटेलमध्ये",
+    "role_dinner": "मित्राकडे जेवण",
+    "ta_level": "पातळी",
+    "lv_1": "अंकुर",
+    "lv_2": "पान",
+    "lv_3": "झाड",
+    "lvd_1": "हळू, संपूर्ण मजकुरासह.",
+    "lvd_2": "सामान्य गती, इंग्रजी लपवलेले: पाहण्यासाठी 👁 दाबा.",
+    "lvd_3": "फक्त ऑडिओ. मजकूर शेवटी दिसतो.",
+    "ta_lines": "{n} ओळी",
+    "ta_peek": "इंग्रजी दाखवा",
+    "ta_q": "प्रश्न {n}/{m}",
+    "ta_hear": "ऐका",
+    "ta_done": "गोष्ट पूर्ण झाली",
+    "ta_retry": "आणखी एकदा ऐका",
+    "ta_score": "{m} पैकी {n} बरोबर",
+    "ta_stat_l": "ओळी",
+    "ta_stat_q": "बरोबर",
+    "ta_again": "पुन्हा ऐका",
+    "tale_morning": "शुभ प्रभात",
+    "tale_shop": "दुकानात",
+    "tale_visit": "भेट",
+    "tale_train": "रेल्वेत",
+    "tale_clinic": "क्लिनिकमध्ये",
+    "tale_city": "शहरात",
+    "tale_job": "नवी नोकरी",
+    "tale_rain": "पावसाचा दिवस",
+    "tale_fest": "सणाची खरेदी",
+    "gr_wo": "शब्दक्रम",
+    "gr_pp": "विभक्ती व शब्दयोगी अव्यये",
+    "gr_gn": "लिंग",
+    "gr_sec": "६० सेकंद",
+    "gr_try": "करून पहा",
+    "gr_try_n": "उदाहरणातील शब्द क्रमाने लावा.",
+    "gr_none": "या भाषेसाठी अजून कार्ड नाही.",
+    "pk_emergency": "आणीबाणी",
+    "pk_health": "आरोग्य",
+    "pk_transport": "वाहतूक",
+    "pk_stay": "मुक्काम",
+    "pk_food": "जेवण",
+    "pk_money": "पैसे",
+    "pk_talk": "संभाषण",
+    "pk_time": "वेळ आणि संख्या",
+    "sv_print": "छापा",
+    "sv_copy": "कॉपी करा",
+    "sv_copied": "कॉपी झाले",
+    "sv_show": "मोठे करून दाखवा",
+    "bd_lane": "तुमचे वाक्य",
+    "bd_tray": "शब्द पट्ट्या",
+    "bd_reset": "रीसेट",
+    "bd_all": "आधी प्रत्येक शब्द ठेवा.",
+    "bd_right": "बरोबर!",
+    "bd_wrong": "अजून नाही. हिरव्या पट्ट्या योग्य जागी आहेत.",
+    "bd_finish": "संपवा",
+    "bd_done": "फेरी पूर्ण झाली",
+    "bd_first": "{m} पैकी {n} पहिल्या प्रयत्नात बरोबर",
+    "bd_stat_r": "फेऱ्या",
+    "bd_stat_f": "पहिला प्रयत्न",
+    "bd_again": "नवी फेरी",
+    "check": "तपासा",
+    "scDraw": "रेखाटताना पहा",
+    "set_season": "ऋतूनुसार सजावट",
+    "gNote": "ही वाक्ये आणि नियम मसुदे आहेत. कृपया मातृभाषकाकडून तपासून घ्या.",
+    "ms_s": "सलग {n} दिवस!",
+    "ms_w": "{n} शब्द माहीत झाले!",
+    "ms_c": "भाषा स्कोअर {n}!",
+    "ms_sub_s": "तुमचा दिवा तेवत राहतो.",
+    "ms_sub_w": "मैनाला तुमचा अभिमान आहे.",
+    "ms_sub_c": "प्रत्येक गुण फक्त तुमच्या डिव्हाइसवर राहतो."
   };
   I.ko = {
     "skip": "본문으로 건너뛰기",
@@ -6927,7 +8083,151 @@
     "vq_basic": "기본 오프라인 음성(기계음)",
     "vq_none": "아직 음성 없음",
     "vq_help_h": "더 자연스러운 음성을 원하세요?",
-    "vq_help": "음성은 Bhasha가 아니라 브라우저와 기기에서 옵니다. Microsoft Edge와 Chrome은 많은 언어에 무료 자연스러운 음성을 제공합니다. Windows: 설정, 시간 및 언어, 음성, 음성 추가. Android: 설정, 텍스트 음성 변환, Google, 음성 데이터 설치. iPhone과 Mac: 설정, 손쉬운 사용, 말하기 콘텐츠, 음성, Enhanced 또는 Premium 음성 다운로드. 그런 다음 Bhasha를 새로고침하고 여기서 음성을 고르세요. 음성이 없으면 Bhasha는 기계음처럼 들리는 기본 오프라인 음성을 씁니다."
+    "vq_help": "음성은 Bhasha가 아니라 브라우저와 기기에서 옵니다. Microsoft Edge와 Chrome은 많은 언어에 무료 자연스러운 음성을 제공합니다. Windows: 설정, 시간 및 언어, 음성, 음성 추가. Android: 설정, 텍스트 음성 변환, Google, 음성 데이터 설치. iPhone과 Mac: 설정, 손쉬운 사용, 말하기 콘텐츠, 음성, Enhanced 또는 Premium 음성 다운로드. 그런 다음 Bhasha를 새로고침하고 여기서 음성을 고르세요. 음성이 없으면 Bhasha는 기계음처럼 들리는 기본 오프라인 음성을 씁니다.",
+    "nav_journey": "여정",
+    "nav_audio": "오디오 수업",
+    "nav_roleplay": "역할극",
+    "nav_tales": "오디오 이야기",
+    "nav_grammar": "문법 카드",
+    "nav_survival": "생존 표현",
+    "nav_build": "문장 만들기",
+    "nav_more": "더보기",
+    "nav_less": "접기",
+    "cJourney": "표현집을 따라가는 길과 나의 바샤 점수.",
+    "cAudio": "손 없이 하는 수업: 듣고, 말하고, 따라 하세요.",
+    "cRoleplay": "내 대답에 따라 다음 대화가 달라지는 장면.",
+    "cTales": "세 단계의 짧은 오디오 이야기.",
+    "cGrammar": "어순, 조사와 전치사, 성(性)을 60초에.",
+    "cSurvival": "응급, 건강, 여행, 돈에 필요한 표현.",
+    "cBuild": "단어를 끌어서 올바른 순서로 놓으세요.",
+    "alLede": "손 없이 하는 수업: 듣고, 말하고, 다시 들으세요.",
+    "rpLede": "장면을 고르세요. 내 대답이 상대의 말을 결정합니다.",
+    "taLede": "짧은 이야기를 듣고 몇 가지 질문에 답하세요.",
+    "grLede": "한 번에 하나의 작은 규칙과 직접 만들어 볼 수 있는 예문.",
+    "svLede": "급할 때 바로 쓰는 표현.",
+    "bdLede": "단어 타일을 끌어 올바른 순서로 놓으세요.",
+    "jyLede": "표현집을 따라가는 나의 길, 한 번에 20문장.",
+    "sc_title": "바샤 점수",
+    "sc_how": "점수는 이렇게 계산돼요",
+    "sc_known": "아는 단어",
+    "sc_saved": "저장한 단어",
+    "sc_phrases": "연습한 표현",
+    "sc_roles": "역할극 별",
+    "sc_tales": "끝낸 이야기",
+    "sc_audio": "오디오 수업",
+    "sc_build": "문장 만들기와 문법",
+    "sc_note": "점수는 1000점 만점이며 이 기기에서만 계산됩니다.",
+    "jyNote": "단계를 누르면 그 단계의 오디오 수업이 시작돼요.",
+    "lamp_off": "오늘의 등불: 아직 꺼져 있어요 ({n}/{m})",
+    "lamp_half": "오늘의 등불: 불이 붙는 중 ({n}/{m})",
+    "lamp_lit": "오늘의 등불이 켜졌어요 ({n}/{m})",
+    "lamp_keep": "오늘 {m}개 중 {n}개 연습했어요. {m}개를 채우면 등불이 켜져요.",
+    "le_done": "잘했어요!",
+    "le_words": "연습한 표현",
+    "al_start": "수업 시작",
+    "al_from": "시작 단계",
+    "al_size": "길이",
+    "al_n": "{n}문장",
+    "al_pos": "{n}/{m}",
+    "al_wake": "화면 켜 두기",
+    "al_pause": "일시정지",
+    "al_resume": "계속",
+    "al_skip": "다음 표현",
+    "al_listen": "듣기",
+    "al_try": "말해 보세요",
+    "al_repeat": "따라 하기",
+    "al_again": "다시",
+    "al_recall": "떠올리기",
+    "al_more": "다음 수업",
+    "al_done": "수업 완료",
+    "al_done_sub": "모든 표현을 듣고, 말하고, 떠올렸어요.",
+    "al_stat_p": "표현",
+    "al_stat_s": "분",
+    "al_note": "기기의 음성을 사용해요. 멈춤 때 소리 내어 말하세요. 녹음은 하지 않아요.",
+    "al_s1": "먼저 뜻을 영어로 들어요.",
+    "al_s2": "멈춤 동안 듣기 전에 먼저 말해 보세요.",
+    "al_s3": "그다음 천천히 듣고 따라 하세요.",
+    "al_s4": "몇 문장마다 복습 라운드가 섞어서 물어봐요.",
+    "rp_back": "뒤로",
+    "rp_hint": "영어 보기",
+    "rp_done": "장면 완료",
+    "rp_mist": "실수: {n}",
+    "rp_again": "다시 하기",
+    "rp_stat_t": "대답",
+    "rp_stat_m": "실수",
+    "role_cafe": "카페에서",
+    "role_market": "시장에서",
+    "role_lost": "도시에서 길을 잃음",
+    "role_doctor": "병원에서",
+    "role_hotel": "호텔에서",
+    "role_dinner": "친구 집에서 저녁",
+    "ta_level": "단계",
+    "lv_1": "새싹",
+    "lv_2": "잎",
+    "lv_3": "나무",
+    "lvd_1": "천천히, 전체 글과 함께.",
+    "lvd_2": "보통 속도, 영어는 숨김: 👁를 눌러 보기.",
+    "lvd_3": "오디오만 나와요. 글은 마지막에 보여요.",
+    "ta_lines": "{n}줄",
+    "ta_peek": "영어 보기",
+    "ta_q": "질문 {n}/{m}",
+    "ta_hear": "듣기",
+    "ta_done": "이야기 완료",
+    "ta_retry": "한 번 더 들어 보세요",
+    "ta_score": "{m}개 중 {n}개 정답",
+    "ta_stat_l": "줄",
+    "ta_stat_q": "정답",
+    "ta_again": "다시 듣기",
+    "tale_morning": "좋은 아침",
+    "tale_shop": "가게에서",
+    "tale_visit": "방문",
+    "tale_train": "기차에서",
+    "tale_clinic": "병원에서",
+    "tale_city": "도시에서",
+    "tale_job": "새 직장",
+    "tale_rain": "비 오는 날",
+    "tale_fest": "명절 쇼핑",
+    "gr_wo": "어순",
+    "gr_pp": "조사와 전치사",
+    "gr_gn": "성(性)",
+    "gr_sec": "60초",
+    "gr_try": "해 보기",
+    "gr_try_n": "예문의 단어를 순서대로 놓아 보세요.",
+    "gr_none": "이 언어는 아직 카드가 없어요.",
+    "pk_emergency": "응급",
+    "pk_health": "건강",
+    "pk_transport": "교통",
+    "pk_stay": "숙박",
+    "pk_food": "음식",
+    "pk_money": "돈",
+    "pk_talk": "대화",
+    "pk_time": "시간과 숫자",
+    "sv_print": "인쇄",
+    "sv_copy": "복사",
+    "sv_copied": "복사됨",
+    "sv_show": "크게 보여주기",
+    "bd_lane": "내 문장",
+    "bd_tray": "단어 타일",
+    "bd_reset": "초기화",
+    "bd_all": "먼저 모든 단어를 놓으세요.",
+    "bd_right": "정답!",
+    "bd_wrong": "아직이에요. 초록색 타일은 제자리에 있어요.",
+    "bd_finish": "마치기",
+    "bd_done": "라운드 완료",
+    "bd_first": "{m}개 중 {n}개를 한 번에 맞혔어요",
+    "bd_stat_r": "라운드",
+    "bd_stat_f": "한 번에",
+    "bd_again": "새 라운드",
+    "check": "확인",
+    "scDraw": "그려지는 모습 보기",
+    "set_season": "계절 효과",
+    "gNote": "이 표현과 규칙은 초안입니다. 원어민에게 확인받으세요.",
+    "ms_s": "{n}일 연속!",
+    "ms_w": "아는 단어 {n}개!",
+    "ms_c": "바샤 점수 {n}!",
+    "ms_sub_s": "등불이 계속 타오르고 있어요.",
+    "ms_sub_w": "마이나가 자랑스러워해요.",
+    "ms_sub_c": "모든 점수는 이 기기에만 저장돼요."
   };
   I.es = {
     "skip": "Saltar al contenido",
@@ -7609,7 +8909,151 @@
     "vq_basic": "Voz básica sin conexión (robótica)",
     "vq_none": "Aún sin voz",
     "vq_help_h": "¿Quieres una voz más natural?",
-    "vq_help": "Las voces vienen de tu navegador y dispositivo, no de Bhasha. Microsoft Edge y Chrome ofrecen voces naturales gratuitas para muchos idiomas. Windows: Configuración, Hora e idioma, Voz, Agregar voces. Android: Ajustes, Texto a voz, Google, instalar datos de voz. iPhone y Mac: Ajustes, Accesibilidad, Contenido hablado, Voces, descarga una voz Mejorada o Premium. Luego recarga Bhasha y elige la voz aquí. Sin ella, Bhasha usa una voz básica sin conexión que suena robótica."
+    "vq_help": "Las voces vienen de tu navegador y dispositivo, no de Bhasha. Microsoft Edge y Chrome ofrecen voces naturales gratuitas para muchos idiomas. Windows: Configuración, Hora e idioma, Voz, Agregar voces. Android: Ajustes, Texto a voz, Google, instalar datos de voz. iPhone y Mac: Ajustes, Accesibilidad, Contenido hablado, Voces, descarga una voz Mejorada o Premium. Luego recarga Bhasha y elige la voz aquí. Sin ella, Bhasha usa una voz básica sin conexión que suena robótica.",
+    "nav_journey": "Recorrido",
+    "nav_audio": "Lecciones de audio",
+    "nav_roleplay": "Juego de roles",
+    "nav_tales": "Cuentos en audio",
+    "nav_grammar": "Tarjetas de gramática",
+    "nav_survival": "Frases de supervivencia",
+    "nav_build": "Construir",
+    "nav_more": "Más",
+    "nav_less": "Menos",
+    "cJourney": "Un camino por el libro de frases y tu puntuación Bhasha.",
+    "cAudio": "Lecciones sin manos: escucha, di, repite.",
+    "cRoleplay": "Escenas donde tu respuesta cambia lo que sigue.",
+    "cTales": "Cuentos cortos en audio en tres niveles.",
+    "cGrammar": "Orden de palabras, preposiciones y género en 60 segundos.",
+    "cSurvival": "Frases para emergencias, salud, viajes y dinero.",
+    "cBuild": "Arrastra las palabras al orden correcto.",
+    "alLede": "Lecciones sin manos: escúchalo, dilo, escúchalo otra vez.",
+    "rpLede": "Elige una escena. Tu respuesta decide lo que dice la otra persona.",
+    "taLede": "Escucha un cuento corto y responde unas preguntas.",
+    "grLede": "Una regla pequeña cada vez, con un ejemplo que puedes armar.",
+    "svLede": "Frases para cuando las necesitas rápido.",
+    "bdLede": "Arrastra las fichas de palabras al orden correcto.",
+    "jyLede": "Tu camino por el libro de frases, 20 frases cada vez.",
+    "sc_title": "Puntuación Bhasha",
+    "sc_how": "Cómo se cuenta la puntuación",
+    "sc_known": "Palabras conocidas",
+    "sc_saved": "Palabras guardadas",
+    "sc_phrases": "Frases practicadas",
+    "sc_roles": "Estrellas de juego de roles",
+    "sc_tales": "Cuentos terminados",
+    "sc_audio": "Lecciones de audio",
+    "sc_build": "Construir y gramática",
+    "sc_note": "La puntuación es sobre 1000 y se cuenta solo en este dispositivo.",
+    "jyNote": "Toca una etapa para empezar su lección de audio.",
+    "lamp_off": "Lámpara diaria: aún apagada ({n}/{m})",
+    "lamp_half": "Lámpara diaria: calentándose ({n}/{m})",
+    "lamp_lit": "La lámpara diaria está encendida ({n}/{m})",
+    "lamp_keep": "{n} de {m} practicadas hoy. Llega a {m} para encender la lámpara.",
+    "le_done": "¡Bien hecho!",
+    "le_words": "Lo que practicaste",
+    "al_start": "Empezar lección",
+    "al_from": "Empezar desde",
+    "al_size": "Duración",
+    "al_n": "{n} frases",
+    "al_pos": "{n} de {m}",
+    "al_wake": "Mantener la pantalla encendida",
+    "al_pause": "Pausa",
+    "al_resume": "Reanudar",
+    "al_skip": "Siguiente frase",
+    "al_listen": "Escucha",
+    "al_try": "Dilo",
+    "al_repeat": "Repite",
+    "al_again": "Otra vez",
+    "al_recall": "Recuerda",
+    "al_more": "Siguiente lección",
+    "al_done": "Lección completada",
+    "al_done_sub": "Escuchaste, dijiste y recordaste cada frase.",
+    "al_stat_p": "Frases",
+    "al_stat_s": "Minutos",
+    "al_note": "Usa la voz de tu dispositivo. Habla en voz alta en las pausas. No se graba nada.",
+    "al_s1": "Oyes el significado en inglés.",
+    "al_s2": "En la pausa, intenta decir la frase antes de oírla.",
+    "al_s3": "Luego escúchala despacio y repítela.",
+    "al_s4": "Cada pocas frases, una ronda de repaso las mezcla.",
+    "rp_back": "Atrás",
+    "rp_hint": "Mostrar inglés",
+    "rp_done": "Escena completada",
+    "rp_mist": "Errores: {n}",
+    "rp_again": "Jugar otra vez",
+    "rp_stat_t": "Respuestas",
+    "rp_stat_m": "Errores",
+    "role_cafe": "En la cafetería",
+    "role_market": "En el mercado",
+    "role_lost": "Perdido en la ciudad",
+    "role_doctor": "En el médico",
+    "role_hotel": "En el hotel",
+    "role_dinner": "Cena en casa de un amigo",
+    "ta_level": "Nivel",
+    "lv_1": "Brote",
+    "lv_2": "Hoja",
+    "lv_3": "Árbol",
+    "lvd_1": "Lento, con el texto completo.",
+    "lvd_2": "Velocidad normal, inglés oculto: toca 👁 para mirar.",
+    "lvd_3": "Solo audio. El texto aparece al final.",
+    "ta_lines": "{n} líneas",
+    "ta_peek": "Mostrar inglés",
+    "ta_q": "Pregunta {n} de {m}",
+    "ta_hear": "Escúchalo",
+    "ta_done": "Cuento completado",
+    "ta_retry": "Escucha una vez más",
+    "ta_score": "{n} de {m} correctas",
+    "ta_stat_l": "Líneas",
+    "ta_stat_q": "Correctas",
+    "ta_again": "Escuchar otra vez",
+    "tale_morning": "Buenos días",
+    "tale_shop": "En la tienda",
+    "tale_visit": "Una visita",
+    "tale_train": "En el tren",
+    "tale_clinic": "En la clínica",
+    "tale_city": "En la ciudad",
+    "tale_job": "Un trabajo nuevo",
+    "tale_rain": "Un día de lluvia",
+    "tale_fest": "Compras de fiesta",
+    "gr_wo": "Orden de palabras",
+    "gr_pp": "Preposiciones y posposiciones",
+    "gr_gn": "Género",
+    "gr_sec": "60 segundos",
+    "gr_try": "Pruébalo",
+    "gr_try_n": "Pon en orden las palabras del ejemplo.",
+    "gr_none": "Aún no hay tarjeta para este idioma.",
+    "pk_emergency": "Emergencia",
+    "pk_health": "Salud",
+    "pk_transport": "Transporte",
+    "pk_stay": "Alojamiento",
+    "pk_food": "Comida",
+    "pk_money": "Dinero",
+    "pk_talk": "Hablar",
+    "pk_time": "Hora y números",
+    "sv_print": "Imprimir",
+    "sv_copy": "Copiar",
+    "sv_copied": "Copiado",
+    "sv_show": "Mostrar en grande",
+    "bd_lane": "Tu frase",
+    "bd_tray": "Fichas de palabras",
+    "bd_reset": "Reiniciar",
+    "bd_all": "Coloca primero todas las palabras.",
+    "bd_right": "¡Correcto!",
+    "bd_wrong": "Todavía no. Las fichas verdes ya están bien colocadas.",
+    "bd_finish": "Terminar",
+    "bd_done": "Ronda completada",
+    "bd_first": "{n} de {m} correctas al primer intento",
+    "bd_stat_r": "Rondas",
+    "bd_stat_f": "Primer intento",
+    "bd_again": "Nueva ronda",
+    "check": "Comprobar",
+    "scDraw": "Míralo dibujarse",
+    "set_season": "Toques de temporada",
+    "gNote": "Estas frases y reglas son borradores. Pídele a un hablante nativo que las revise.",
+    "ms_s": "¡Racha de {n} días!",
+    "ms_w": "¡{n} palabras conocidas!",
+    "ms_c": "¡Puntuación Bhasha {n}!",
+    "ms_sub_s": "Tu lámpara sigue encendida.",
+    "ms_sub_w": "Maina está orgullosa de ti.",
+    "ms_sub_c": "Cada punto se guarda solo en tu dispositivo."
   };
   I.de = {
     "skip": "Zum Inhalt springen",
@@ -8291,7 +9735,151 @@
     "vq_basic": "Einfache Offline-Stimme (roboterhaft)",
     "vq_none": "Noch keine Stimme",
     "vq_help_h": "Möchten Sie eine natürlichere Stimme?",
-    "vq_help": "Stimmen kommen von Ihrem Browser und Gerät, nicht von Bhasha. Microsoft Edge und Chrome bieten kostenlose natürliche Stimmen für viele Sprachen. Windows: Einstellungen, Zeit und Sprache, Sprache, Stimmen hinzufügen. Android: Einstellungen, Text-zu-Sprache, Google, Sprachdaten installieren. iPhone und Mac: Einstellungen, Bedienungshilfen, Gesprochene Inhalte, Stimmen, eine erweiterte oder Premium-Stimme laden. Dann Bhasha neu laden und die Stimme hier wählen. Ohne sie nutzt Bhasha eine einfache Offline-Stimme, die roboterhaft klingt."
+    "vq_help": "Stimmen kommen von Ihrem Browser und Gerät, nicht von Bhasha. Microsoft Edge und Chrome bieten kostenlose natürliche Stimmen für viele Sprachen. Windows: Einstellungen, Zeit und Sprache, Sprache, Stimmen hinzufügen. Android: Einstellungen, Text-zu-Sprache, Google, Sprachdaten installieren. iPhone und Mac: Einstellungen, Bedienungshilfen, Gesprochene Inhalte, Stimmen, eine erweiterte oder Premium-Stimme laden. Dann Bhasha neu laden und die Stimme hier wählen. Ohne sie nutzt Bhasha eine einfache Offline-Stimme, die roboterhaft klingt.",
+    "nav_journey": "Reise",
+    "nav_audio": "Audio-Lektionen",
+    "nav_roleplay": "Rollenspiel",
+    "nav_tales": "Hörgeschichten",
+    "nav_grammar": "Grammatikkarten",
+    "nav_survival": "Notfall-Sätze",
+    "nav_build": "Satzbau",
+    "nav_more": "Mehr",
+    "nav_less": "Weniger",
+    "cJourney": "Ein Weg durch das Phrasenbuch und dein Bhasha-Score.",
+    "cAudio": "Freihändige Lektionen: hören, sagen, wiederholen.",
+    "cRoleplay": "Szenen, in denen deine Antwort den Verlauf ändert.",
+    "cTales": "Kurze Hörgeschichten auf drei Stufen.",
+    "cGrammar": "Wortstellung, Präpositionen und Genus in 60 Sekunden.",
+    "cSurvival": "Sätze für Notfälle, Gesundheit, Reisen und Geld.",
+    "cBuild": "Ziehe die Wörter in die richtige Reihenfolge.",
+    "alLede": "Freihändige Lektionen: hören, sagen, noch einmal hören.",
+    "rpLede": "Wähle eine Szene. Deine Antwort bestimmt, was die andere Person sagt.",
+    "taLede": "Höre eine kurze Geschichte und beantworte ein paar Fragen.",
+    "grLede": "Jeweils eine kleine Regel, mit einem Beispiel zum Selberbauen.",
+    "svLede": "Sätze für den Moment, in dem es schnell gehen muss.",
+    "bdLede": "Ziehe die Wortkacheln in die richtige Reihenfolge.",
+    "jyLede": "Dein Weg durch das Phrasenbuch, 20 Sätze auf einmal.",
+    "sc_title": "Bhasha-Score",
+    "sc_how": "So wird der Score gezählt",
+    "sc_known": "Bekannte Wörter",
+    "sc_saved": "Gespeicherte Wörter",
+    "sc_phrases": "Geübte Sätze",
+    "sc_roles": "Rollenspiel-Sterne",
+    "sc_tales": "Beendete Geschichten",
+    "sc_audio": "Audio-Lektionen",
+    "sc_build": "Satzbau und Grammatik",
+    "sc_note": "Der Score geht bis 1000 und wird nur auf diesem Gerät gezählt.",
+    "jyNote": "Tippe auf eine Etappe, um ihre Audio-Lektion zu starten.",
+    "lamp_off": "Tageslampe: noch nicht entzündet ({n}/{m})",
+    "lamp_half": "Tageslampe: wird warm ({n}/{m})",
+    "lamp_lit": "Die Tageslampe brennt ({n}/{m})",
+    "lamp_keep": "{n} von {m} heute geübt. Erreiche {m}, um die Lampe zu entzünden.",
+    "le_done": "Gut gemacht!",
+    "le_words": "Das hast du geübt",
+    "al_start": "Lektion starten",
+    "al_from": "Beginnen bei",
+    "al_size": "Länge",
+    "al_n": "{n} Sätze",
+    "al_pos": "{n} von {m}",
+    "al_wake": "Bildschirm eingeschaltet lassen",
+    "al_pause": "Pause",
+    "al_resume": "Fortsetzen",
+    "al_skip": "Nächster Satz",
+    "al_listen": "Hören",
+    "al_try": "Sag es",
+    "al_repeat": "Wiederholen",
+    "al_again": "Nochmal",
+    "al_recall": "Erinnern",
+    "al_more": "Nächste Lektion",
+    "al_done": "Lektion abgeschlossen",
+    "al_done_sub": "Du hast jeden Satz gehört, gesagt und abgerufen.",
+    "al_stat_p": "Sätze",
+    "al_stat_s": "Minuten",
+    "al_note": "Nutzt die Stimme deines Geräts. Sprich in den Pausen laut. Nichts wird aufgenommen.",
+    "al_s1": "Du hörst die Bedeutung auf Englisch.",
+    "al_s2": "Versuche in der Pause, den Satz vor dem Hören zu sagen.",
+    "al_s3": "Dann höre ihn langsam und wiederhole ihn.",
+    "al_s4": "Nach einigen Sätzen mischt eine Wiederholungsrunde sie durch.",
+    "rp_back": "Zurück",
+    "rp_hint": "Englisch zeigen",
+    "rp_done": "Szene abgeschlossen",
+    "rp_mist": "Fehler: {n}",
+    "rp_again": "Nochmal spielen",
+    "rp_stat_t": "Antworten",
+    "rp_stat_m": "Fehler",
+    "role_cafe": "Im Café",
+    "role_market": "Auf dem Markt",
+    "role_lost": "Verirrt in der Stadt",
+    "role_doctor": "Beim Arzt",
+    "role_hotel": "Im Hotel",
+    "role_dinner": "Abendessen bei einem Freund",
+    "ta_level": "Stufe",
+    "lv_1": "Spross",
+    "lv_2": "Blatt",
+    "lv_3": "Baum",
+    "lvd_1": "Langsam, mit dem ganzen Text.",
+    "lvd_2": "Normales Tempo, Englisch verborgen: tippe auf 👁 zum Spicken.",
+    "lvd_3": "Nur Audio. Der Text erscheint am Ende.",
+    "ta_lines": "{n} Zeilen",
+    "ta_peek": "Englisch zeigen",
+    "ta_q": "Frage {n} von {m}",
+    "ta_hear": "Anhören",
+    "ta_done": "Geschichte abgeschlossen",
+    "ta_retry": "Hör noch einmal zu",
+    "ta_score": "{n} von {m} richtig",
+    "ta_stat_l": "Zeilen",
+    "ta_stat_q": "Richtig",
+    "ta_again": "Nochmal hören",
+    "tale_morning": "Guten Morgen",
+    "tale_shop": "Im Laden",
+    "tale_visit": "Ein Besuch",
+    "tale_train": "Im Zug",
+    "tale_clinic": "In der Praxis",
+    "tale_city": "In der Stadt",
+    "tale_job": "Ein neuer Job",
+    "tale_rain": "Ein Regentag",
+    "tale_fest": "Festtagseinkauf",
+    "gr_wo": "Wortstellung",
+    "gr_pp": "Prä- und Postpositionen",
+    "gr_gn": "Genus",
+    "gr_sec": "60 Sekunden",
+    "gr_try": "Probier es aus",
+    "gr_try_n": "Bringe die Wörter des Beispiels in Ordnung.",
+    "gr_none": "Für diese Sprache gibt es noch keine Karte.",
+    "pk_emergency": "Notfall",
+    "pk_health": "Gesundheit",
+    "pk_transport": "Verkehr",
+    "pk_stay": "Unterkunft",
+    "pk_food": "Essen",
+    "pk_money": "Geld",
+    "pk_talk": "Sprechen",
+    "pk_time": "Zeit und Zahlen",
+    "sv_print": "Drucken",
+    "sv_copy": "Kopieren",
+    "sv_copied": "Kopiert",
+    "sv_show": "Groß anzeigen",
+    "bd_lane": "Dein Satz",
+    "bd_tray": "Wortkacheln",
+    "bd_reset": "Zurücksetzen",
+    "bd_all": "Lege zuerst jedes Wort ab.",
+    "bd_right": "Richtig!",
+    "bd_wrong": "Noch nicht. Grüne Kacheln liegen schon richtig.",
+    "bd_finish": "Beenden",
+    "bd_done": "Runde abgeschlossen",
+    "bd_first": "{n} von {m} gleich beim ersten Versuch richtig",
+    "bd_stat_r": "Runden",
+    "bd_stat_f": "Erster Versuch",
+    "bd_again": "Neue Runde",
+    "check": "Prüfen",
+    "scDraw": "Beim Zeichnen zusehen",
+    "set_season": "Jahreszeiten-Effekte",
+    "gNote": "Diese Sätze und Regeln sind Entwürfe. Bitte lass sie von Muttersprachlern prüfen.",
+    "ms_s": "{n} Tage in Folge!",
+    "ms_w": "{n} Wörter gekonnt!",
+    "ms_c": "Bhasha-Score {n}!",
+    "ms_sub_s": "Deine Lampe brennt weiter.",
+    "ms_sub_w": "Maina ist stolz auf dich.",
+    "ms_sub_c": "Jeder Punkt bleibt nur auf deinem Gerät."
   };
   I.fr = {
     "skip": "Aller au contenu",
@@ -8973,7 +10561,151 @@
     "vq_basic": "Voix hors ligne basique (robotique)",
     "vq_none": "Pas encore de voix",
     "vq_help_h": "Envie d’une voix plus naturelle ?",
-    "vq_help": "Les voix viennent de votre navigateur et de votre appareil, pas de Bhasha. Microsoft Edge et Chrome proposent des voix naturelles gratuites pour de nombreuses langues. Windows : Paramètres, Heure et langue, Voix, Ajouter des voix. Android : Paramètres, Synthèse vocale, Google, installer les données vocales. iPhone et Mac : Réglages, Accessibilité, Contenu énoncé, Voix, télécharger une voix améliorée ou Premium. Rechargez ensuite Bhasha et choisissez la voix ici. Sans voix, Bhasha utilise une voix hors ligne basique, à l’effet robotique."
+    "vq_help": "Les voix viennent de votre navigateur et de votre appareil, pas de Bhasha. Microsoft Edge et Chrome proposent des voix naturelles gratuites pour de nombreuses langues. Windows : Paramètres, Heure et langue, Voix, Ajouter des voix. Android : Paramètres, Synthèse vocale, Google, installer les données vocales. iPhone et Mac : Réglages, Accessibilité, Contenu énoncé, Voix, télécharger une voix améliorée ou Premium. Rechargez ensuite Bhasha et choisissez la voix ici. Sans voix, Bhasha utilise une voix hors ligne basique, à l’effet robotique.",
+    "nav_journey": "Parcours",
+    "nav_audio": "Leçons audio",
+    "nav_roleplay": "Jeu de rôle",
+    "nav_tales": "Histoires audio",
+    "nav_grammar": "Fiches de grammaire",
+    "nav_survival": "Phrases de survie",
+    "nav_build": "Construire",
+    "nav_more": "Plus",
+    "nav_less": "Moins",
+    "cJourney": "Un parcours dans le recueil et votre score Bhasha.",
+    "cAudio": "Leçons mains libres : écoutez, dites, répétez.",
+    "cRoleplay": "Des scènes où votre réponse change la suite.",
+    "cTales": "Courtes histoires audio sur trois niveaux.",
+    "cGrammar": "Ordre des mots, prépositions et genre en 60 secondes.",
+    "cSurvival": "Des phrases pour l'urgence, la santé, le voyage et l'argent.",
+    "cBuild": "Faites glisser les mots dans le bon ordre.",
+    "alLede": "Leçons mains libres : écoutez, dites, réécoutez.",
+    "rpLede": "Choisissez une scène. Votre réponse décide de ce que dit l'autre personne.",
+    "taLede": "Écoutez une courte histoire, puis répondez à quelques questions.",
+    "grLede": "Une petite règle à la fois, avec un exemple à construire.",
+    "svLede": "Des phrases pour quand il faut aller vite.",
+    "bdLede": "Faites glisser les tuiles de mots dans le bon ordre.",
+    "jyLede": "Votre parcours dans le recueil, 20 phrases à la fois.",
+    "sc_title": "Score Bhasha",
+    "sc_how": "Comment le score est calculé",
+    "sc_known": "Mots connus",
+    "sc_saved": "Mots enregistrés",
+    "sc_phrases": "Phrases pratiquées",
+    "sc_roles": "Étoiles de jeu de rôle",
+    "sc_tales": "Histoires terminées",
+    "sc_audio": "Leçons audio",
+    "sc_build": "Construire et grammaire",
+    "sc_note": "Le score est sur 1000 et n'est compté que sur cet appareil.",
+    "jyNote": "Touchez une étape pour lancer sa leçon audio.",
+    "lamp_off": "Lampe du jour : pas encore allumée ({n}/{m})",
+    "lamp_half": "Lampe du jour : elle s'éveille ({n}/{m})",
+    "lamp_lit": "La lampe du jour est allumée ({n}/{m})",
+    "lamp_keep": "{n} sur {m} pratiquées aujourd'hui. Atteignez {m} pour allumer la lampe.",
+    "le_done": "Bravo !",
+    "le_words": "Ce que vous avez pratiqué",
+    "al_start": "Commencer la leçon",
+    "al_from": "Commencer à",
+    "al_size": "Durée",
+    "al_n": "{n} phrases",
+    "al_pos": "{n} sur {m}",
+    "al_wake": "Garder l'écran allumé",
+    "al_pause": "Pause",
+    "al_resume": "Reprendre",
+    "al_skip": "Phrase suivante",
+    "al_listen": "Écoutez",
+    "al_try": "Dites-le",
+    "al_repeat": "Répétez",
+    "al_again": "Encore",
+    "al_recall": "Rappel",
+    "al_more": "Leçon suivante",
+    "al_done": "Leçon terminée",
+    "al_done_sub": "Vous avez entendu, dit et rappelé chaque phrase.",
+    "al_stat_p": "Phrases",
+    "al_stat_s": "Minutes",
+    "al_note": "Utilise la voix de votre appareil. Parlez à voix haute pendant les pauses. Rien n'est enregistré.",
+    "al_s1": "Vous entendez le sens en anglais.",
+    "al_s2": "Pendant la pause, essayez de dire la phrase avant de l'entendre.",
+    "al_s3": "Puis écoutez-la lentement et répétez.",
+    "al_s4": "Toutes les quelques phrases, un tour de rappel les mélange.",
+    "rp_back": "Retour",
+    "rp_hint": "Afficher l'anglais",
+    "rp_done": "Scène terminée",
+    "rp_mist": "Erreurs : {n}",
+    "rp_again": "Rejouer",
+    "rp_stat_t": "Réponses",
+    "rp_stat_m": "Erreurs",
+    "role_cafe": "Au café",
+    "role_market": "Au marché",
+    "role_lost": "Perdu en ville",
+    "role_doctor": "Chez le médecin",
+    "role_hotel": "À l'hôtel",
+    "role_dinner": "Dîner chez un ami",
+    "ta_level": "Niveau",
+    "lv_1": "Pousse",
+    "lv_2": "Feuille",
+    "lv_3": "Arbre",
+    "lvd_1": "Lent, avec le texte complet.",
+    "lvd_2": "Vitesse normale, anglais masqué : touchez 👁 pour jeter un œil.",
+    "lvd_3": "Audio seulement. Le texte apparaît à la fin.",
+    "ta_lines": "{n} lignes",
+    "ta_peek": "Afficher l'anglais",
+    "ta_q": "Question {n} sur {m}",
+    "ta_hear": "Écouter",
+    "ta_done": "Histoire terminée",
+    "ta_retry": "Écoutez encore une fois",
+    "ta_score": "{n} sur {m} justes",
+    "ta_stat_l": "Lignes",
+    "ta_stat_q": "Justes",
+    "ta_again": "Réécouter",
+    "tale_morning": "Bonjour",
+    "tale_shop": "Au magasin",
+    "tale_visit": "Une visite",
+    "tale_train": "Dans le train",
+    "tale_clinic": "À la clinique",
+    "tale_city": "En ville",
+    "tale_job": "Un nouveau travail",
+    "tale_rain": "Un jour de pluie",
+    "tale_fest": "Courses de fête",
+    "gr_wo": "Ordre des mots",
+    "gr_pp": "Prépositions et postpositions",
+    "gr_gn": "Genre",
+    "gr_sec": "60 secondes",
+    "gr_try": "Essayez",
+    "gr_try_n": "Remettez les mots de l'exemple dans l'ordre.",
+    "gr_none": "Pas encore de fiche pour cette langue.",
+    "pk_emergency": "Urgence",
+    "pk_health": "Santé",
+    "pk_transport": "Transport",
+    "pk_stay": "Hébergement",
+    "pk_food": "Repas",
+    "pk_money": "Argent",
+    "pk_talk": "Parler",
+    "pk_time": "Heure et nombres",
+    "sv_print": "Imprimer",
+    "sv_copy": "Copier",
+    "sv_copied": "Copié",
+    "sv_show": "Afficher en grand",
+    "bd_lane": "Votre phrase",
+    "bd_tray": "Tuiles de mots",
+    "bd_reset": "Réinitialiser",
+    "bd_all": "Placez d'abord tous les mots.",
+    "bd_right": "Juste !",
+    "bd_wrong": "Pas encore. Les tuiles vertes sont déjà bien placées.",
+    "bd_finish": "Terminer",
+    "bd_done": "Manche terminée",
+    "bd_first": "{n} sur {m} justes du premier coup",
+    "bd_stat_r": "Manches",
+    "bd_stat_f": "Du premier coup",
+    "bd_again": "Nouvelle manche",
+    "check": "Vérifier",
+    "scDraw": "Regardez-le se dessiner",
+    "set_season": "Touches de saison",
+    "gNote": "Ces phrases et règles sont des brouillons. Faites-les vérifier par un locuteur natif.",
+    "ms_s": "{n} jours d'affilée !",
+    "ms_w": "{n} mots connus !",
+    "ms_c": "Score Bhasha {n} !",
+    "ms_sub_s": "Votre lampe continue de brûler.",
+    "ms_sub_w": "Maina est fière de vous.",
+    "ms_sub_c": "Chaque point reste uniquement sur votre appareil."
   };
   I.gu = {
     "skip": "મુખ્ય સામગ્રી પર જાઓ",
@@ -9655,7 +11387,151 @@
     "vq_basic": "મૂળભૂત ઑફલાઇન અવાજ (યાંત્રિક)",
     "vq_none": "હજી અવાજ નથી",
     "vq_help_h": "વધુ કુદરતી અવાજ જોઈએ છે?",
-    "vq_help": "અવાજો તમારા બ્રાઉઝર અને ઉપકરણમાંથી આવે છે, Bhasha માંથી નહીં. Microsoft Edge અને Chrome ઘણી ભાષાઓ માટે મફત કુદરતી અવાજ આપે છે. Windows: સેટિંગ્સ, સમય અને ભાષા, સ્પીચ, અવાજ ઉમેરો. Android: સેટિંગ્સ, Text-to-speech, Google, વૉઇસ ડેટા ઇન્સ્ટૉલ કરો. iPhone અને Mac: સેટિંગ્સ, Accessibility, Spoken Content, Voices, Enhanced કે Premium અવાજ ડાઉનલોડ કરો. પછી Bhasha રીલોડ કરી અહીં અવાજ પસંદ કરો. ન હોય તો Bhasha મૂળભૂત ઑફલાઇન અવાજ વાપરે છે, જે યાંત્રિક લાગે છે."
+    "vq_help": "અવાજો તમારા બ્રાઉઝર અને ઉપકરણમાંથી આવે છે, Bhasha માંથી નહીં. Microsoft Edge અને Chrome ઘણી ભાષાઓ માટે મફત કુદરતી અવાજ આપે છે. Windows: સેટિંગ્સ, સમય અને ભાષા, સ્પીચ, અવાજ ઉમેરો. Android: સેટિંગ્સ, Text-to-speech, Google, વૉઇસ ડેટા ઇન્સ્ટૉલ કરો. iPhone અને Mac: સેટિંગ્સ, Accessibility, Spoken Content, Voices, Enhanced કે Premium અવાજ ડાઉનલોડ કરો. પછી Bhasha રીલોડ કરી અહીં અવાજ પસંદ કરો. ન હોય તો Bhasha મૂળભૂત ઑફલાઇન અવાજ વાપરે છે, જે યાંત્રિક લાગે છે.",
+    "nav_journey": "સફર",
+    "nav_audio": "ઓડિયો પાઠ",
+    "nav_roleplay": "ભૂમિકા અભિનય",
+    "nav_tales": "ઓડિયો વાર્તાઓ",
+    "nav_grammar": "વ્યાકરણ કાર્ડ",
+    "nav_survival": "જરૂરી વાક્યો",
+    "nav_build": "વાક્ય બનાવો",
+    "nav_more": "વધુ",
+    "nav_less": "ઓછું",
+    "cJourney": "વાક્યપુસ્તકમાં એક રસ્તો અને તમારો ભાષા સ્કોર.",
+    "cAudio": "હાથ વગરના પાઠ: સાંભળો, બોલો, ફરી બોલો.",
+    "cRoleplay": "જ્યાં તમારો જવાબ આગળની વાત બદલે એવાં દૃશ્યો.",
+    "cTales": "ત્રણ સ્તરની ટૂંકી ઓડિયો વાર્તાઓ.",
+    "cGrammar": "શબ્દક્રમ, વિભક્તિ અને લિંગ: ૬૦ સેકન્ડમાં.",
+    "cSurvival": "કટોકટી, આરોગ્ય, પ્રવાસ અને પૈસાનાં વાક્યો.",
+    "cBuild": "શબ્દોને ખેંચીને સાચા ક્રમમાં મૂકો.",
+    "alLede": "હાથ વગરના પાઠ: સાંભળો, બોલો, ફરી સાંભળો.",
+    "rpLede": "એક દૃશ્ય પસંદ કરો. તમારો જવાબ નક્કી કરે છે કે સામેવાળી વ્યક્તિ શું કહેશે.",
+    "taLede": "એક ટૂંકી વાર્તા સાંભળો, પછી થોડા પ્રશ્નોના જવાબ આપો.",
+    "grLede": "એક સમયે એક નાનો નિયમ, અને જાતે બનાવી શકો એવું ઉદાહરણ.",
+    "svLede": "ઝડપથી જરૂર પડે ત્યારનાં વાક્યો.",
+    "bdLede": "શબ્દના ટાઇલ્સને ખેંચીને સાચા ક્રમમાં મૂકો.",
+    "jyLede": "વાક્યપુસ્તકમાં તમારો રસ્તો, એક સમયે ૨૦ વાક્યો.",
+    "sc_title": "ભાષા સ્કોર",
+    "sc_how": "સ્કોર કેવી રીતે ગણાય છે",
+    "sc_known": "જાણીતા શબ્દો",
+    "sc_saved": "સાચવેલા શબ્દો",
+    "sc_phrases": "પ્રેક્ટિસ કરેલાં વાક્યો",
+    "sc_roles": "ભૂમિકા અભિનયના તારા",
+    "sc_tales": "પૂર્ણ કરેલી વાર્તાઓ",
+    "sc_audio": "ઓડિયો પાઠ",
+    "sc_build": "વાક્ય રચના અને વ્યાકરણ",
+    "sc_note": "સ્કોર ૧૦૦૦માંથી છે અને ફક્ત આ ઉપકરણ પર ગણાય છે.",
+    "jyNote": "કોઈ તબક્કા પર ટેપ કરો, તેનો ઓડિયો પાઠ શરૂ થશે.",
+    "lamp_off": "દૈનિક દીવો: હજી પ્રગટ્યો નથી ({n}/{m})",
+    "lamp_half": "દૈનિક દીવો: પ્રગટી રહ્યો છે ({n}/{m})",
+    "lamp_lit": "દૈનિક દીવો પ્રગટ્યો ({n}/{m})",
+    "lamp_keep": "આજે {m}માંથી {n} પ્રેક્ટિસ થઈ. દીવો પ્રગટાવવા {m} સુધી પહોંચો.",
+    "le_done": "શાબાશ!",
+    "le_words": "તમે પ્રેક્ટિસ કરેલાં",
+    "al_start": "પાઠ શરૂ કરો",
+    "al_from": "અહીંથી શરૂ કરો",
+    "al_size": "લંબાઈ",
+    "al_n": "{n} વાક્યો",
+    "al_pos": "{m}માંથી {n}",
+    "al_wake": "સ્ક્રીન ચાલુ રાખો",
+    "al_pause": "થોભો",
+    "al_resume": "ચાલુ રાખો",
+    "al_skip": "આગલું વાક્ય",
+    "al_listen": "સાંભળો",
+    "al_try": "બોલી જુઓ",
+    "al_repeat": "ફરી બોલો",
+    "al_again": "ફરી",
+    "al_recall": "યાદ કરો",
+    "al_more": "આગલો પાઠ",
+    "al_done": "પાઠ પૂર્ણ",
+    "al_done_sub": "તમે દરેક વાક્ય સાંભળ્યું, બોલ્યા અને યાદ કર્યું.",
+    "al_stat_p": "વાક્યો",
+    "al_stat_s": "મિનિટ",
+    "al_note": "તમારા ઉપકરણનો અવાજ વપરાય છે. વિરામમાં મોટેથી બોલો. કંઈ રેકોર્ડ થતું નથી.",
+    "al_s1": "તમે અર્થ અંગ્રેજીમાં સાંભળો છો.",
+    "al_s2": "વિરામમાં, સાંભળતાં પહેલાં વાક્ય બોલવાનો પ્રયત્ન કરો.",
+    "al_s3": "પછી ધીમેથી સાંભળો અને ફરી બોલો.",
+    "al_s4": "થોડાં વાક્યો પછી યાદ કરવાનો રાઉન્ડ તેમને ભેળવીને પૂછે છે.",
+    "rp_back": "પાછા",
+    "rp_hint": "અંગ્રેજી બતાવો",
+    "rp_done": "દૃશ્ય પૂર્ણ",
+    "rp_mist": "ભૂલો: {n}",
+    "rp_again": "ફરી રમો",
+    "rp_stat_t": "જવાબો",
+    "rp_stat_m": "ભૂલો",
+    "role_cafe": "કેફેમાં",
+    "role_market": "બજારમાં",
+    "role_lost": "શહેરમાં રસ્તો ભૂલ્યા",
+    "role_doctor": "ડૉક્ટર પાસે",
+    "role_hotel": "હોટેલમાં",
+    "role_dinner": "મિત્રના ઘરે ભોજન",
+    "ta_level": "સ્તર",
+    "lv_1": "અંકુર",
+    "lv_2": "પાન",
+    "lv_3": "વૃક્ષ",
+    "lvd_1": "ધીમું, સંપૂર્ણ લખાણ સાથે.",
+    "lvd_2": "સામાન્ય ગતિ, અંગ્રેજી છુપાયેલું: જોવા 👁 દબાવો.",
+    "lvd_3": "ફક્ત ઓડિયો. લખાણ અંતે દેખાય છે.",
+    "ta_lines": "{n} લીટીઓ",
+    "ta_peek": "અંગ્રેજી બતાવો",
+    "ta_q": "પ્રશ્ન {n}/{m}",
+    "ta_hear": "સાંભળો",
+    "ta_done": "વાર્તા પૂર્ણ",
+    "ta_retry": "ફરી એક વાર સાંભળો",
+    "ta_score": "{m}માંથી {n} સાચા",
+    "ta_stat_l": "લીટીઓ",
+    "ta_stat_q": "સાચા",
+    "ta_again": "ફરી સાંભળો",
+    "tale_morning": "સુપ્રભાત",
+    "tale_shop": "દુકાનમાં",
+    "tale_visit": "મુલાકાત",
+    "tale_train": "ટ્રેનમાં",
+    "tale_clinic": "ક્લિનિકમાં",
+    "tale_city": "શહેરમાં",
+    "tale_job": "નવી નોકરી",
+    "tale_rain": "વરસાદનો દિવસ",
+    "tale_fest": "તહેવારની ખરીદી",
+    "gr_wo": "શબ્દક્રમ",
+    "gr_pp": "વિભક્તિ અને નામયોગી",
+    "gr_gn": "લિંગ",
+    "gr_sec": "૬૦ સેકન્ડ",
+    "gr_try": "અજમાવો",
+    "gr_try_n": "ઉદાહરણના શબ્દોને ક્રમમાં મૂકો.",
+    "gr_none": "આ ભાષા માટે હજી કાર્ડ નથી.",
+    "pk_emergency": "કટોકટી",
+    "pk_health": "આરોગ્ય",
+    "pk_transport": "પરિવહન",
+    "pk_stay": "રોકાણ",
+    "pk_food": "ભોજન",
+    "pk_money": "પૈસા",
+    "pk_talk": "વાતચીત",
+    "pk_time": "સમય અને સંખ્યાઓ",
+    "sv_print": "પ્રિન્ટ",
+    "sv_copy": "કૉપિ",
+    "sv_copied": "કૉપિ થયું",
+    "sv_show": "મોટું બતાવો",
+    "bd_lane": "તમારું વાક્ય",
+    "bd_tray": "શબ્દ ટાઇલ્સ",
+    "bd_reset": "રીસેટ",
+    "bd_all": "પહેલાં દરેક શબ્દ મૂકો.",
+    "bd_right": "સાચું!",
+    "bd_wrong": "હજી નહીં. લીલા ટાઇલ્સ સાચી જગ્યાએ છે.",
+    "bd_finish": "પૂર્ણ કરો",
+    "bd_done": "રાઉન્ડ પૂર્ણ",
+    "bd_first": "{m}માંથી {n} પહેલા પ્રયાસે સાચા",
+    "bd_stat_r": "રાઉન્ડ",
+    "bd_stat_f": "પહેલો પ્રયાસ",
+    "bd_again": "નવો રાઉન્ડ",
+    "check": "તપાસો",
+    "scDraw": "દોરાતું જુઓ",
+    "set_season": "ઋતુ મુજબ સજાવટ",
+    "gNote": "આ વાક્યો અને નિયમો મુસદ્દા છે. કૃપા કરીને માતૃભાષકને બતાવી ખાતરી કરો.",
+    "ms_s": "સતત {n} દિવસ!",
+    "ms_w": "{n} શબ્દો આવડ્યા!",
+    "ms_c": "ભાષા સ્કોર {n}!",
+    "ms_sub_s": "તમારો દીવો બળતો રહે છે.",
+    "ms_sub_w": "મેનાને તમારા પર ગર્વ છે.",
+    "ms_sub_c": "દરેક અંક ફક્ત તમારા ઉપકરણ પર રહે છે."
   };
   I.as = {
     "skip": "মূল বিষয়লৈ যাওক",
@@ -10337,7 +12213,151 @@
     "vq_basic": "মৌলিক অফলাইন কণ্ঠ (যান্ত্ৰিক)",
     "vq_none": "এতিয়াও কণ্ঠ নাই",
     "vq_help_h": "অধিক স্বাভাৱিক কণ্ঠ লাগে নে?",
-    "vq_help": "কণ্ঠ আহে আপোনাৰ ব্ৰাউজাৰ আৰু ডিভাইচৰ পৰা, Bhasha ৰ পৰা নহয়। Microsoft Edge আৰু Chrome-এ বহু ভাষাৰ বাবে বিনামূলীয়া স্বাভাৱিক কণ্ঠ দিয়ে। Windows: ছেটিংছ, সময় আৰু ভাষা, স্পীচ, কণ্ঠ যোগ কৰক। Android: ছেটিংছ, Text-to-speech, Google, ভইচ ডাটা ইনষ্টল কৰক। iPhone আৰু Mac: ছেটিংছ, Accessibility, Spoken Content, Voices, Enhanced বা Premium কণ্ঠ ডাউনলোড কৰক। তাৰ পিছত Bhasha ৰিলোড কৰি ইয়াত কণ্ঠ বাছক। নাথাকিলে Bhasha-এ মৌলিক অফলাইন কণ্ঠ ব্যৱহাৰ কৰে, যি যান্ত্ৰিক শুনা যায়।"
+    "vq_help": "কণ্ঠ আহে আপোনাৰ ব্ৰাউজাৰ আৰু ডিভাইচৰ পৰা, Bhasha ৰ পৰা নহয়। Microsoft Edge আৰু Chrome-এ বহু ভাষাৰ বাবে বিনামূলীয়া স্বাভাৱিক কণ্ঠ দিয়ে। Windows: ছেটিংছ, সময় আৰু ভাষা, স্পীচ, কণ্ঠ যোগ কৰক। Android: ছেটিংছ, Text-to-speech, Google, ভইচ ডাটা ইনষ্টল কৰক। iPhone আৰু Mac: ছেটিংছ, Accessibility, Spoken Content, Voices, Enhanced বা Premium কণ্ঠ ডাউনলোড কৰক। তাৰ পিছত Bhasha ৰিলোড কৰি ইয়াত কণ্ঠ বাছক। নাথাকিলে Bhasha-এ মৌলিক অফলাইন কণ্ঠ ব্যৱহাৰ কৰে, যি যান্ত্ৰিক শুনা যায়।",
+    "nav_journey": "যাত্ৰা",
+    "nav_audio": "অডিঅ' পাঠ",
+    "nav_roleplay": "ভূমিকা অভিনয়",
+    "nav_tales": "অডিঅ' সাধু",
+    "nav_grammar": "ব্যাকৰণ কাৰ্ড",
+    "nav_survival": "প্ৰয়োজনীয় বাক্য",
+    "nav_build": "বাক্য গঢ়ক",
+    "nav_more": "অধিক",
+    "nav_less": "কম",
+    "cJourney": "বাক্য-পুথিৰ মাজেৰে এটা পথ আৰু আপোনাৰ ভাষা স্ক'ৰ।",
+    "cAudio": "হাত-মুক্ত পাঠ: শুনক, কওক, পুনৰ কওক।",
+    "cRoleplay": "য'ত আপোনাৰ উত্তৰে পিছৰ কথা সলায় এনে দৃশ্য।",
+    "cTales": "তিনটা স্তৰৰ চমু অডিঅ' সাধু।",
+    "cGrammar": "শব্দক্ৰম, বিভক্তি আৰু লিংগ: ৬০ ছেকেণ্ডত।",
+    "cSurvival": "জৰুৰীকালীন, স্বাস্থ্য, ভ্ৰমণ আৰু ধনৰ বাক্য।",
+    "cBuild": "শব্দবোৰ টানি শুদ্ধ ক্ৰমত থওক।",
+    "alLede": "হাত-মুক্ত পাঠ: শুনক, কওক, আকৌ শুনক।",
+    "rpLede": "এটা দৃশ্য বাছনি কৰক। আপোনাৰ উত্তৰে ঠিক কৰে আনজনে কি ক'ব।",
+    "taLede": "এটা চমু সাধু শুনক, তাৰ পিছত কেইটামান প্ৰশ্নৰ উত্তৰ দিয়ক।",
+    "grLede": "এবাৰত এটা সৰু নিয়ম, নিজে সজাব পৰা উদাহৰণৰ সৈতে।",
+    "svLede": "দ্ৰুতকৈ লাগিলে বাক্যবোৰ।",
+    "bdLede": "শব্দ-টাইলবোৰ টানি শুদ্ধ ক্ৰমত থওক।",
+    "jyLede": "বাক্য-পুথিৰ মাজেৰে আপোনাৰ পথ, এবাৰত ২০টা বাক্য।",
+    "sc_title": "ভাষা স্ক'ৰ",
+    "sc_how": "স্ক'ৰ কেনেকৈ গণনা কৰা হয়",
+    "sc_known": "জনা শব্দ",
+    "sc_saved": "সংৰক্ষিত শব্দ",
+    "sc_phrases": "অনুশীলন কৰা বাক্য",
+    "sc_roles": "ভূমিকা অভিনয়ৰ তৰা",
+    "sc_tales": "সম্পূৰ্ণ কৰা সাধু",
+    "sc_audio": "অডিঅ' পাঠ",
+    "sc_build": "বাক্য গঠন আৰু ব্যাকৰণ",
+    "sc_note": "স্ক'ৰ ১০০০ৰ ভিতৰত আৰু কেৱল এই ডিভাইচতে গণনা কৰা হয়।",
+    "jyNote": "এটা পৰ্যায়ত টিপিলে তাৰ অডিঅ' পাঠ আৰম্ভ হ'ব।",
+    "lamp_off": "দৈনিক চাকি: এতিয়াও জ্বলা নাই ({n}/{m})",
+    "lamp_half": "দৈনিক চাকি: জ্বলিবলৈ ধৰিছে ({n}/{m})",
+    "lamp_lit": "দৈনিক চাকি জ্বলিছে ({n}/{m})",
+    "lamp_keep": "আজি {m}ৰ ভিতৰত {n} অনুশীলন হ'ল। চাকি জ্বলাবলৈ {m} পূৰ কৰক।",
+    "le_done": "শাবাশ!",
+    "le_words": "আপুনি অনুশীলন কৰা বাক্য",
+    "al_start": "পাঠ আৰম্ভ কৰক",
+    "al_from": "ইয়াৰ পৰা আৰম্ভ",
+    "al_size": "দৈৰ্ঘ্য",
+    "al_n": "{n}টা বাক্য",
+    "al_pos": "{m}ৰ {n}",
+    "al_wake": "স্ক্ৰীন অন ৰাখক",
+    "al_pause": "বিৰতি",
+    "al_resume": "আগবঢ়াওক",
+    "al_skip": "পিছৰ বাক্য",
+    "al_listen": "শুনক",
+    "al_try": "কৈ চাওক",
+    "al_repeat": "পুনৰ কওক",
+    "al_again": "আকৌ",
+    "al_recall": "মনত পেলাওক",
+    "al_more": "পিছৰ পাঠ",
+    "al_done": "পাঠ সম্পূৰ্ণ",
+    "al_done_sub": "আপুনি প্ৰতিটো বাক্য শুনিলে, ক'লে আৰু মনত পেলালে।",
+    "al_stat_p": "বাক্য",
+    "al_stat_s": "মিনিট",
+    "al_note": "আপোনাৰ ডিভাইচৰ কণ্ঠ ব্যৱহাৰ হয়। বিৰতিত ডাঙৰকৈ কওক। একো ৰেকৰ্ড নহয়।",
+    "al_s1": "আপুনি অৰ্থ ইংৰাজীত শুনিব।",
+    "al_s2": "বিৰতিত, শুনাৰ আগতে বাক্যটো কবলৈ চেষ্টা কৰক।",
+    "al_s3": "তাৰ পিছত লাহে লাহে শুনি পুনৰ কওক।",
+    "al_s4": "কেইটামান বাক্যৰ পিছত এটা স্মৰণ-ৰাউণ্ডে সেইবোৰ মিহলাই সোধে।",
+    "rp_back": "উভতি যাওক",
+    "rp_hint": "ইংৰাজী দেখুৱাওক",
+    "rp_done": "দৃশ্য সম্পূৰ্ণ",
+    "rp_mist": "ভুল: {n}",
+    "rp_again": "আকৌ খেলক",
+    "rp_stat_t": "উত্তৰ",
+    "rp_stat_m": "ভুল",
+    "role_cafe": "কেফেত",
+    "role_market": "বজাৰত",
+    "role_lost": "নগৰত বাট হেৰুৱালে",
+    "role_doctor": "চিকিৎসকৰ ওচৰত",
+    "role_hotel": "হোটেলত",
+    "role_dinner": "বন্ধুৰ ঘৰত নৈশভোজ",
+    "ta_level": "স্তৰ",
+    "lv_1": "অংকুৰ",
+    "lv_2": "পাত",
+    "lv_3": "গছ",
+    "lvd_1": "লাহে লাহে, গোটেই লেখাৰ সৈতে।",
+    "lvd_2": "সাধাৰণ গতি, ইংৰাজী লুকুৱা: চাবলৈ 👁 টিপক।",
+    "lvd_3": "কেৱল অডিঅ'। লেখা শেষত দেখা যাব।",
+    "ta_lines": "{n}টা শাৰী",
+    "ta_peek": "ইংৰাজী দেখুৱাওক",
+    "ta_q": "প্ৰশ্ন {n}/{m}",
+    "ta_hear": "শুনক",
+    "ta_done": "সাধু সম্পূৰ্ণ",
+    "ta_retry": "আৰু এবাৰ শুনক",
+    "ta_score": "{m}ৰ {n}টা শুদ্ধ",
+    "ta_stat_l": "শাৰী",
+    "ta_stat_q": "শুদ্ধ",
+    "ta_again": "আকৌ শুনক",
+    "tale_morning": "শুভ প্ৰভাত",
+    "tale_shop": "দোকানত",
+    "tale_visit": "এটা সাক্ষাৎ",
+    "tale_train": "ৰেলত",
+    "tale_clinic": "ক্লিনিকত",
+    "tale_city": "নগৰত",
+    "tale_job": "নতুন চাকৰি",
+    "tale_rain": "বৰষুণৰ দিন",
+    "tale_fest": "উৎসৱৰ বজাৰ",
+    "gr_wo": "শব্দক্ৰম",
+    "gr_pp": "বিভক্তি আৰু অনুসৰ্গ",
+    "gr_gn": "লিংগ",
+    "gr_sec": "৬০ ছেকেণ্ড",
+    "gr_try": "চেষ্টা কৰক",
+    "gr_try_n": "উদাহৰণৰ শব্দবোৰ ক্ৰমত থওক।",
+    "gr_none": "এই ভাষাৰ বাবে এতিয়াও কাৰ্ড নাই।",
+    "pk_emergency": "জৰুৰীকালীন",
+    "pk_health": "স্বাস্থ্য",
+    "pk_transport": "পৰিবহন",
+    "pk_stay": "থকা",
+    "pk_food": "খাদ্য",
+    "pk_money": "ধন",
+    "pk_talk": "কথা-বতৰা",
+    "pk_time": "সময় আৰু সংখ্যা",
+    "sv_print": "প্ৰিণ্ট",
+    "sv_copy": "কপি",
+    "sv_copied": "কপি হ'ল",
+    "sv_show": "ডাঙৰকৈ দেখুৱাওক",
+    "bd_lane": "আপোনাৰ বাক্য",
+    "bd_tray": "শব্দ-টাইল",
+    "bd_reset": "ৰিছেট",
+    "bd_all": "প্ৰথমে প্ৰতিটো শব্দ থওক।",
+    "bd_right": "শুদ্ধ!",
+    "bd_wrong": "এতিয়াও নহয়। সেউজীয়া টাইলবোৰ শুদ্ধ ঠাইত আছে।",
+    "bd_finish": "শেষ কৰক",
+    "bd_done": "ৰাউণ্ড সম্পূৰ্ণ",
+    "bd_first": "{m}ৰ {n}টা প্ৰথম চেষ্টাতে শুদ্ধ",
+    "bd_stat_r": "ৰাউণ্ড",
+    "bd_stat_f": "প্ৰথম চেষ্টা",
+    "bd_again": "নতুন ৰাউণ্ড",
+    "check": "পৰীক্ষা কৰক",
+    "scDraw": "অংকন হোৱা চাওক",
+    "set_season": "ঋতুভিত্তিক সজ্জা",
+    "gNote": "এই বাক্য আৰু নিয়মবোৰ খচৰা। অনুগ্ৰহ কৰি মাতৃভাষীৰ দ্বাৰা পৰীক্ষা কৰাই লওক।",
+    "ms_s": "{n} দিন অবিৰত!",
+    "ms_w": "{n}টা শব্দ জনা হ'ল!",
+    "ms_c": "ভাষা স্ক'ৰ {n}!",
+    "ms_sub_s": "আপোনাৰ চাকি জ্বলিয়েই আছে।",
+    "ms_sub_w": "ময়নাই আপোনাক লৈ গৌৰৱ কৰিছে।",
+    "ms_sub_c": "প্ৰতিটো পইণ্ট কেৱল আপোনাৰ ডিভাইচতে থাকে।"
   };
 })(window.B = window.B || {});
 
@@ -11650,11 +13670,12 @@
   B.views.home = function (app) {
     app.textContent = '';
     var due = W.due(null).length, saved = W.list.length;
-    app.appendChild(h('section', { class: 'hero' }, [h('h1', { text: t('homeH') }), h('p', { class: 'lede', text: t('homeSub') }),
+    app.appendChild(h('section', { class: 'hero hero-m' }, [h('div', { class: 'hero-art', 'aria-hidden': 'true' }, [B.myna(B.mood(), 96)]), h('h1', { text: t('homeH') }), h('p', { class: 'lede', text: t('homeSub') }),
       h('div', { class: 'tools' }, [h('div', { class: 'tf' }, [h('label', { for: 'hm-focus', text: t('focusLang') }), (function () { var s = h('select', { id: 'hm-focus' }, B.INDIC.map(function (l) { return h('option', { value: l, text: U.langNative(l) + ' · ' + U.langName(l) }); })); s.value = set.focus; s.addEventListener('change', function () { set.focus = s.value; U.saveSet(); B.views.home(app); }); return s; })()])])]));
     var stats = h('div', { class: 'stats' }, [stat(saved, t('statWords')), stat(due, t('statDue')), stat(U.streak(), t('statStreak'))]);
-    app.appendChild(stats);
-    var cards = [['/today/', '📅', 'nav_today', 'cToday'], ['/say/', '🗣', 'nav_say', 'cSay'], ['/talk/', '💬', 'nav_talk', 'cTalk'], ['/watch/', '🎬', 'nav_watch', 'cWatch'], ['/read/', '📖', 'nav_read', 'cRead'], ['/review/', '🧠', 'nav_review', 'cReview'], ['/words/', '🗂', 'nav_words', 'cWords'], ['/scripts/', 'अ', 'nav_scripts', 'cScripts'], ['/phrases/', '📚', 'nav_phrases', 'cPhrases'], ['/kids/', '🧒', 'nav_kids', 'cKids'], ['/proverbs/', '💬', 'prH', 'cProverbs'], ['/twisters/', '👅', 'twH', 'cTwisters'], ['/stories/', '📖', 'nav_stories', 'cStories'], ['/write/', '✍', 'nav_write', 'cWrite'], ['/pairs/', '👂', 'nav_pairs', 'cPairs'], ['/manage/', '⚙', 'nav_manage', 'cManage'], ['/privacy/', '🔒', 'pvTitle', 'cPrivacy']];
+    var lampBox = U.lampChip();
+    app.appendChild(stats); app.appendChild(lampBox);
+    var cards = [['/journey/', '🗺', 'nav_journey', 'cJourney'], ['/audio/', '🎧', 'nav_audio', 'cAudio'], ['/roleplay/', '🎭', 'nav_roleplay', 'cRoleplay'], ['/today/', '📅', 'nav_today', 'cToday'], ['/say/', '🗣', 'nav_say', 'cSay'], ['/talk/', '💬', 'nav_talk', 'cTalk'], ['/watch/', '🎬', 'nav_watch', 'cWatch'], ['/read/', '📖', 'nav_read', 'cRead'], ['/review/', '🧠', 'nav_review', 'cReview'], ['/words/', '🗂', 'nav_words', 'cWords'], ['/scripts/', 'अ', 'nav_scripts', 'cScripts'], ['/phrases/', '📚', 'nav_phrases', 'cPhrases'], ['/kids/', '🧒', 'nav_kids', 'cKids'], ['/proverbs/', '💬', 'prH', 'cProverbs'], ['/twisters/', '👅', 'twH', 'cTwisters'], ['/stories/', '📖', 'nav_stories', 'cStories'], ['/write/', '✍', 'nav_write', 'cWrite'], ['/pairs/', '👂', 'nav_pairs', 'cPairs'], ['/tales/', '🌳', 'nav_tales', 'cTales'], ['/grammar/', '📐', 'nav_grammar', 'cGrammar'], ['/survival/', '🧳', 'nav_survival', 'cSurvival'], ['/build/', '🧩', 'nav_build', 'cBuild'], ['/manage/', '⚙', 'nav_manage', 'cManage'], ['/privacy/', '🔒', 'pvTitle', 'cPrivacy']];
     var grid = h('div', { class: 'cards' });
     cards.forEach(function (c) { grid.appendChild(h('a', { class: 'card', href: B.base + c[0].slice(1), onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); U.go(c[0]); } }, [h('span', { class: 'ci', 'aria-hidden': 'true', text: c[1] }), h('h2', { text: t(c[2]) }), h('p', { text: t(c[3]) }), c[0] === '/review/' && due ? h('span', { class: 'chip lr', text: t('dueCount', { n: due }) }) : null])); });
     app.appendChild(grid);
@@ -11686,7 +13707,7 @@
       cv.addEventListener('pointerdown', function (e) { down = true; var p = pos(e); lx = p[0]; ly = p[1]; cv.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + .1, ly + .1); ctx.stroke(); });
       cv.addEventListener('pointermove', function (e) { if (!down) return; var p = pos(e); ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(p[0], p[1]); ctx.stroke(); lx = p[0]; ly = p[1]; });
       ['pointerup', 'pointercancel'].forEach(function (ev) { cv.addEventListener(ev, function () { down = false; }); });
-      traceBox.appendChild(cv); traceBox.appendChild(h('div', { class: 'acts' }, [h('button', { type: 'button', class: 'abtn', text: t('clear'), onclick: bg }), h('button', { type: 'button', class: 'abtn', text: '🔊', 'aria-label': t('speak'), onclick: function () { U.speak(g, SC.lang, null, 0.7); } })]));
+      traceBox.appendChild(cv); traceBox.appendChild(h('div', { class: 'acts' }, [h('button', { type: 'button', class: 'abtn', text: t('clear'), onclick: bg }), h('button', { type: 'button', class: 'abtn', id: 'sc-draw', text: '✎ ' + t('scDraw'), onclick: function () { var old = traceBox.querySelector('.trace-draw'); if (old) old.remove(); var tx = U.svg('text', { x: 160, y: 150, 'text-anchor': 'middle', 'font-size': 170, fill: 'none', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linejoin': 'round', class: 'td-t' }); tx.textContent = g; var sv = U.svg('svg', { viewBox: '0 0 320 240', class: 'trace-draw fxa', 'aria-hidden': 'true' }, [tx]); cv.hidden = true; cv.parentNode.insertBefore(sv, cv); setTimeout(function () { sv.remove(); cv.hidden = false; }, 2800); } }), h('button', { type: 'button', class: 'abtn', text: '🔊', 'aria-label': t('speak'), onclick: function () { U.speak(g, SC.lang, null, 0.7); } })]));
     }
     function quiz() {
       var S = B.SCRIPTS[SC.lang], pool = S.vowels.concat(S.cons), box = h('section', { class: 'panel' });
@@ -11904,6 +13925,731 @@
 })(window.B);
 
 ;
+/* Maina the hill myna (original mascot), progress and Bhasha Score, journey stages, daily lamp, lesson-end screen,
+   milestones, odometer and karaoke highlight. All local; nothing is fetched. Motion is limited to transform, opacity and SVG strokes,
+   and everything marked "fxa" is switched to a plain fade (lite) or off by the motion level set in motion2.js. */
+(function (B) {
+  'use strict';
+  var U = B.ui, h = U.h, t = U.t, set = U.set, NS = 'http://www.w3.org/2000/svg';
+  function lget(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lset(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function S(tag, a, kids) { var e = document.createElementNS(NS, tag); if (a) for (var k in a) e.setAttribute(k, a[k]); (kids || []).forEach(function (c) { if (c) e.appendChild(c); }); return e; }
+  U.svg = S;
+  function reduced() { return !!(B.fx && B.fx.reduced()); }
+  function noMotion() { return reduced() || document.documentElement.getAttribute('data-motion') === 'off'; }
+
+  // ---------- Maina, an original Indian hill myna: glossy dark plumage, yellow face wattle, orange beak, white wing patch
+  B.myna = function (mood, size) {
+    mood = ['happy', 'sleepy', 'proud', 'cheer'].indexOf(mood) < 0 ? 'happy' : mood; size = size || 96;
+    var star = function (x, y, s) { return S('path', { d: 'M' + x + ' ' + (y - s) + ' L' + (x + s * .3) + ' ' + (y - s * .3) + ' L' + (x + s) + ' ' + y + ' L' + (x + s * .3) + ' ' + (y + s * .3) + ' L' + x + ' ' + (y + s) + ' L' + (x - s * .3) + ' ' + (y + s * .3) + ' L' + (x - s) + ' ' + y + ' L' + (x - s * .3) + ' ' + (y - s * .3) + ' Z', fill: '#ffc21a' }); };
+    var z = function (x, y, sz, c) { var e = S('text', { x: x, y: y, 'font-size': sz, 'font-weight': '800', fill: '#ffc21a', 'font-family': 'Poppins,system-ui,sans-serif' }); e.textContent = 'z'; if (c) e.setAttribute('class', c); return e; };
+    var svg = S('svg', { viewBox: '0 0 120 120', width: size, height: size, class: 'myna fxa m-' + mood, 'aria-hidden': 'true', focusable: 'false', 'data-mood': mood }, [
+      S('ellipse', { cx: 60, cy: 113, rx: 26, ry: 4, fill: 'currentColor', opacity: '.12' }),
+      S('g', { class: 'my-all' }, [
+        S('path', { class: 'my-tail', d: 'M36 86 L8 106 L18 110 L42 98 Z', fill: '#19183a' }),
+        S('g', { class: 'my-legs', stroke: '#ff9a1f', 'stroke-width': '3', 'stroke-linecap': 'round', fill: 'none' }, [S('path', { d: 'M52 102 L52 111 M48 111 L56 111' }), S('path', { d: 'M66 102 L66 111 M62 111 L70 111' })]),
+        S('g', { class: 'my-body' }, [
+          S('ellipse', { cx: 60, cy: 80, rx: 32, ry: 26, fill: '#1f1d3d' }),
+          S('ellipse', { cx: 54, cy: 72, rx: 19, ry: 11, fill: '#5a56a8', opacity: '.42', transform: 'rotate(-18 54 72)' }),
+          S('g', { class: 'my-wing' }, [S('path', { d: 'M32 74 Q54 62 80 78 Q60 97 36 90 Z', fill: '#2c2a63' }), S('ellipse', { cx: 70, cy: 79, rx: 7, ry: 3.4, fill: '#fff', opacity: '.92', transform: 'rotate(22 70 79)' })])
+        ]),
+        S('g', { class: 'my-head' }, [
+          S('circle', { cx: 62, cy: 42, r: 21, fill: '#1f1d3d' }),
+          S('ellipse', { cx: 56, cy: 33, rx: 11, ry: 6, fill: '#5a56a8', opacity: '.35', transform: 'rotate(-20 56 33)' }),
+          S('path', { d: 'M45 36 Q39 52 57 60 Q50 49 53 36 Z', fill: '#ffc21a' }),
+          S('g', { class: 'my-bk-c' }, [S('path', { d: 'M80 39 Q99 41 101 48 Q93 55 80 53 Z', fill: '#ff7a1a' }), S('path', { d: 'M92 43 Q99 44 101 48 Q97 51 91 51 Z', fill: '#ffc21a' })]),
+          S('g', { class: 'my-bk-o' }, [S('path', { d: 'M80 38 Q99 38 101 44 L80 47 Z', fill: '#ff7a1a' }), S('path', { d: 'M80 50 Q97 51 99 57 Q90 59 80 55 Z', fill: '#ff9a1f' }), S('path', { d: 'M80 47 L100 44 Q97 50 80 50 Z', fill: '#7a1d12' })]),
+          S('g', { class: 'my-eye-o' }, [S('circle', { cx: 70, cy: 37, r: 5.6, fill: '#fff' }), S('circle', { cx: 71.2, cy: 37.4, r: 3.1, fill: '#10102a' }), S('circle', { cx: 72.2, cy: 36.2, r: 1, fill: '#fff' })]),
+          S('path', { class: 'my-eye-c', d: 'M64.5 38.5 Q70 43.5 75.5 38.5', stroke: '#f4efe0', 'stroke-width': '2.2', 'stroke-linecap': 'round', fill: 'none' })
+        ]),
+        S('g', { class: 'my-zz' }, [z(88, 24, 15), z(99, 13, 10)]),
+        S('g', { class: 'my-sp' }, [star(98, 22, 6), star(22, 36, 5), star(104, 70, 4)])
+      ])
+    ]);
+    return svg;
+  };
+  // mood for the home screen: sleepy late at night, proud on a streak, otherwise happy
+  B.mood = function () { var hr = new Date().getHours(); if (hr >= 23 || hr < 5) return 'sleepy'; if (U.streak() >= 3) return 'proud'; return 'happy'; };
+
+  // ---------- Progress: what was practised, per learning language. Kept on this device only.
+  var PR = U.prog = (function () {
+    var d = {}; try { d = JSON.parse(lget('bh-prog') || '{}') || {}; } catch (e) { d = {}; } if (!d.l || typeof d.l !== 'object') d.l = {};
+    function L(lang) { var x = d.l[lang]; if (!x) x = d.l[lang] = {}; ['ph', 'ro', 'ta', 'gr'].forEach(function (k) { if (!x[k]) x[k] = {}; }); ['au', 'bu'].forEach(function (k) { if (!(x[k] > 0)) x[k] = 0; }); return x; }
+    var api = { data: d, lang: L };
+    api.save = function () { lset('bh-prog', JSON.stringify(d)); };
+    api.finish = function (lang, kind, ids) { // practised phrases count towards the journey, the goal lamp and the streak
+      var x = L(lang), n = 0; (ids || []).forEach(function (id) { if (!x.ph[id]) x.ph[id] = 0; x.ph[id]++; n++; if (U.logReview) U.logReview(); });
+      if (kind === 'au' || kind === 'bu') x[kind]++; api.save(); return n;
+    };
+    api.stars = function (lang, id, st) { var x = L(lang); if (!(x.ro[id] >= st)) x.ro[id] = st; api.save(); };
+    api.tale = function (lang, id) { var x = L(lang); x.ta[id] = (x.ta[id] || 0) + 1; api.save(); };
+    api.reset = function () { d.l = {}; api.save(); };
+    return api;
+  })();
+
+  // ---------- Bhasha Score: 0 to 1000, every part visible
+  U.score = function (lang) {
+    var x = PR.lang(lang), known = 0, saved = 0;
+    U.words.list.forEach(function (w) { if (w.lang === lang) { saved++; if (w.st >= 2) known++; } });
+    var ph = Object.keys(x.ph).length, ro = 0, ta = Object.keys(x.ta).length, gr = Object.keys(x.gr).length;
+    Object.keys(x.ro).forEach(function (k) { ro += x.ro[k]; });
+    var parts = [['sc_known', Math.min(300, known * 4), 300], ['sc_saved', Math.min(100, saved), 100], ['sc_phrases', Math.min(250, ph), 250], ['sc_roles', Math.min(120, ro * 7), 120], ['sc_tales', Math.min(100, ta * 11), 100], ['sc_audio', Math.min(80, x.au * 8), 80], ['sc_build', Math.min(50, x.bu * 2 + gr * 3), 50]];
+    var total = 0; parts.forEach(function (p) { total += p[1]; });
+    return { total: total, parts: parts, known: known, saved: saved, phrases: ph };
+  };
+
+  // ---------- Journey stages: the phrasebook in order, 20 phrases a stage
+  var STG = null;
+  U.stages = function () {
+    if (STG) return STG; STG = [];
+    var order = ['greet', 'intro', 'talk', 'daily', 'food', 'travel', 'shop', 'health', 'people', 'feel', 'work', 'home', 'time', 'num'];
+    order.forEach(function (c) {
+      var ids = B.PHRASES.filter(function (p) { return p.cat === c; }).map(function (p) { return p.id; }), n = Math.max(1, Math.round(ids.length / 20)), per = Math.ceil(ids.length / n);
+      for (var i = 0; i < n; i++) STG.push({ cat: c, part: i + 1, parts: n, ids: ids.slice(i * per, (i + 1) * per) });
+    });
+    return STG;
+  };
+  U.stageState = function (lang, st) { var x = PR.lang(lang), n = 0; st.ids.forEach(function (id) { if (x.ph[id]) n++; }); return { n: n, of: st.ids.length, done: n >= Math.ceil(st.ids.length * 0.7) }; };
+  U.nextStage = function (lang) { var s = U.stages(), i; for (i = 0; i < s.length; i++) if (!U.stageState(lang, s[i]).done) return i; return s.length - 1; };
+
+  // ---------- Daily lamp (a diya): lit when today's goal is met
+  var GOAL = 10;
+  U.goal = function () { var n = (U.stats && U.stats[U.today()]) || 0; return { n: n, goal: GOAL, lit: n >= GOAL }; };
+  U.lamp = function (size) {
+    var g = U.goal(), st = g.lit ? 'lit' : (g.n > 0 ? 'half' : 'off');
+    var s = S('svg', { viewBox: '0 0 80 70', width: size || 64, height: Math.round((size || 64) * 70 / 80), class: 'lamp fxa lamp-' + st, 'data-state': st, role: 'img', 'aria-label': t('lamp_' + st, { n: g.n, m: g.goal }) }, [
+      S('circle', { class: 'lamp-glow', cx: 40, cy: 26, r: 24, fill: '#ffc21a', opacity: '0' }),
+      S('path', { class: 'lamp-flame', d: 'M40 6 Q50 20 46 30 Q40 36 34 30 Q30 20 40 6 Z', fill: '#ff7a1a' }),
+      S('path', { class: 'lamp-core', d: 'M40 16 Q45 24 43 30 Q40 33 37 30 Q35 24 40 16 Z', fill: '#ffe08a' }),
+      S('path', { d: 'M12 38 Q40 36 68 38 Q66 60 40 64 Q14 60 12 38 Z', fill: '#b5532a' }),
+      S('path', { d: 'M12 38 Q40 44 68 38 Q40 41 12 38 Z', fill: '#7a2f12' }),
+      S('path', { d: 'M24 64 L56 64 L52 68 L28 68 Z', fill: '#8a3a18' })
+    ]);
+    return s;
+  };
+  U.lampChip = function () { var g = U.goal(), box = h('div', { class: 'lampchip', title: t('lamp_' + (g.lit ? 'lit' : g.n ? 'half' : 'off'), { n: g.n, m: g.goal }) }, [U.lamp(46), h('span', { text: g.n + '/' + g.goal })]); return box; };
+
+  // ---------- Count-up and odometer (digits roll with a transform)
+  U.countUp = function (el, to, ms) {
+    to = Math.round(to); if (noMotion() || !(to > 0)) { el.textContent = String(to); return; }
+    var t0 = null, d = ms || 600; el.textContent = '0';
+    (function step(ts) { if (!el.isConnected && t0 != null) return; if (t0 == null) t0 = ts; var p = Math.min(1, (ts - t0) / d); el.textContent = String(Math.round(to * (1 - Math.pow(1 - p, 3)))); if (p < 1) requestAnimationFrame(step); else el.textContent = String(to); })(performance.now ? performance.now() : 0);
+  };
+  U.odometer = function (to, from) {
+    var s = String(Math.max(0, Math.round(to))), f = String(Math.max(0, Math.round(from == null ? to : from))); while (f.length < s.length) f = '0' + f;
+    var box = h('span', { class: 'odo fxa', role: 'img', 'aria-label': String(to), 'data-v': String(to) });
+    s.split('').forEach(function (dg, i) {
+      var col = h('span', { class: 'odo-c', 'aria-hidden': 'true' }), strip = h('span', { class: 'odo-s' });
+      for (var k = 0; k < 10; k++) strip.appendChild(h('i', { text: String(k) }));
+      col.appendChild(strip); box.appendChild(col);
+      var a = +(f[i] || 0), b = +dg; strip.style.transform = 'translateY(' + (-a * 10) + '%)';
+      if (noMotion() || a === b) { strip.style.transform = 'translateY(' + (-b * 10) + '%)'; strip.style.transition = 'none'; }
+      else requestAnimationFrame(function () { requestAnimationFrame(function () { strip.style.transitionDelay = (i * 40) + 'ms'; strip.style.transform = 'translateY(' + (-b * 10) + '%)'; }); });
+    });
+    return box;
+  };
+
+  // ---------- Karaoke: each word of a line lifts in turn while it is spoken
+  U.karaokeLine = function (text, lang) { // returns an element whose words are .kw spans
+    var d = h('div', { class: 'ph-t kline', lang: lang }); var toks = B.tokenize(text, lang);
+    toks.forEach(function (tk) { if (!tk.w) { d.appendChild(document.createTextNode(tk.t)); return; } d.appendChild(h('span', { class: 'kw', text: tk.t })); });
+    return d;
+  };
+  U.karaoke = function (box, rate) {
+    var ws = [].slice.call(box.querySelectorAll('.kw')), tms = [], stopped = false; ws.forEach(function (w) { w.classList.remove('on', 'done'); });
+    if (!ws.length) return function () { };
+    var per = 330 / (rate || 0.9), at = 0;
+    ws.forEach(function (w, i) { tms.push(setTimeout(function () { if (stopped) return; if (ws[i - 1]) { ws[i - 1].classList.remove('on'); ws[i - 1].classList.add('done'); } w.classList.add('on'); }, at)); at += Math.max(140, Math.min(700, (w.textContent.length * 85) / (rate || 0.9))) + 20; });
+    return function (finish) { stopped = true; tms.forEach(clearTimeout); ws.forEach(function (w) { w.classList.remove('on'); if (finish) w.classList.add('done'); else w.classList.remove('done'); }); };
+  };
+
+  // ---------- Skeleton shimmer for waits
+  U.skel = function (n) { var b = h('div', { class: 'skel-box fxa', 'aria-hidden': 'true' }); for (var i = 0; i < (n || 3); i++) b.appendChild(h('div', { class: 'skel' })); return b; };
+
+  // ---------- Lesson end: ring, count-up numbers, word chips, score tick, Maina and the lamp
+  U.lessonEnd = function (host, o) {
+    var lang = o.lang, pct = o.total ? Math.round(100 * o.done / o.total) : 100, C = 2 * Math.PI * 46, mood = pct >= 80 ? 'cheer' : (pct >= 50 ? 'proud' : 'happy');
+    host.textContent = '';
+    var fg = S('circle', { class: 'ring-fg', cx: 56, cy: 56, r: 46, fill: 'none', 'stroke-width': '9', 'stroke-linecap': 'round', transform: 'rotate(-90 56 56)', 'stroke-dasharray': C.toFixed(2), 'stroke-dashoffset': noMotion() ? (C * (1 - pct / 100)).toFixed(2) : C.toFixed(2) });
+    var ring = S('svg', { viewBox: '0 0 112 112', class: 'ring fxa', width: 132, height: 132, role: 'img', 'aria-label': pct + '%' }, [S('circle', { class: 'ring-bg', cx: 56, cy: 56, r: 46, fill: 'none', 'stroke-width': '9' }), fg]);
+    var pc = h('b', { class: 'ring-n', text: String(pct) }), pctBox = h('div', { class: 'ring-w' }, [ring, h('div', { class: 'ring-c' }, [pc, h('small', { text: '%' })])]);
+    var sc1 = U.score(lang).total, sc0 = o.score0 == null ? sc1 : o.score0, stats = h('div', { class: 'le-stats' });
+    (o.stats || []).forEach(function (s) { var n = h('b', { text: String(s[1]) }); stats.appendChild(h('div', { class: 'le-stat' }, [n, h('span', { text: s[0] })])); if (typeof s[1] === 'number') setTimeout(function () { U.countUp(n, s[1]); }, 120); });
+    var stars = null; if (o.stars != null) { stars = h('div', { class: 'le-stars', role: 'img', 'aria-label': o.stars + '/3' }); for (var k = 1; k <= 3; k++) stars.appendChild(h('span', { class: 'le-star' + (k <= o.stars ? ' on' : ''), style: '--i:' + k, text: '★' })); }
+    var chips = h('div', { class: 'le-words' }); (o.words || []).slice(0, 12).forEach(function (id, i) { var p = B.PHRASES.filter(function (x) { return x.id === id; })[0]; if (!p) return; chips.appendChild(h('span', { class: 'le-chip fxa', style: '--i:' + i, lang: lang, text: p[lang] || p.en })); });
+    var goal = U.goal(), scoreBox = h('div', { class: 'le-score' }, [h('span', { text: t('sc_title') }), U.odometer(sc1, sc0), sc1 > sc0 ? h('em', { class: 'le-plus', text: '+' + (sc1 - sc0) }) : null]);
+    var acts = h('div', { class: 'acts le-acts' }); (o.actions || []).forEach(function (a) { acts.appendChild(h('button', { type: 'button', class: 'abtn' + (a.gold ? ' gold' : ''), text: a.label, onclick: a.fn })); });
+    acts.appendChild(h('a', { class: 'abtn', href: '/journey/', 'data-nav': '1', text: '🗺 ' + t('nav_journey') }));
+    var card = h('section', { class: 'panel le fxa', 'aria-live': 'polite' }, [
+      h('div', { class: 'le-top' }, [pctBox, B.myna(mood, 104)]),
+      h('h2', { text: o.title || t('le_done') }), o.sub ? h('p', { class: 'lede', text: o.sub }) : null, stars, stats, scoreBox,
+      chips.childNodes.length ? h('div', null, [h('h3', { class: 'le-h', text: t('le_words') }), chips]) : null,
+      h('div', { class: 'le-lamp' }, [U.lamp(54), h('span', { text: goal.lit ? t('lamp_lit', { n: goal.n, m: goal.goal }) : t('lamp_keep', { n: goal.n, m: goal.goal }) })]),
+      acts
+    ]);
+    host.appendChild(card);
+    if (!noMotion()) requestAnimationFrame(function () { requestAnimationFrame(function () { fg.setAttribute('stroke-dashoffset', (C * (1 - pct / 100)).toFixed(2)); }); });
+    U.countUp(pc, pct, 700);
+    if (pct >= 80) { if (B.fx) B.fx.celebrate(); } else if (B.fx) B.fx.done();
+    setTimeout(function () { if (B.mile) B.mile.check(); }, 900);
+    return card;
+  };
+
+  // ---------- Milestones: a small scene, Maina and one line, never blocking
+  var MS = [['s', 3], ['s', 7], ['s', 30], ['s', 100], ['w', 10], ['w', 50], ['w', 100], ['w', 250], ['w', 500], ['c', 100], ['c', 250], ['c', 500], ['c', 750], ['c', 1000]];
+  function msVal(kind, lang) { return kind === 's' ? U.streak() : kind === 'w' ? U.score(lang).known : U.score(lang).total; }
+  function scene(kind, n) {
+    if (kind === 's' && n >= 100) return S('svg', { viewBox: '0 0 160 70', width: 160, height: 70, class: 'sc sc-lamps fxa', 'aria-hidden': 'true' }, [0, 1, 2, 3, 4].map(function (i) { return S('g', { transform: 'translate(' + (i * 30 - 4) + ' 14) scale(.55)', class: 'sc-l', style: '--i:' + i }, [S('circle', { cx: 40, cy: 26, r: 24, fill: '#ffc21a', opacity: '.25' }), S('path', { d: 'M40 6 Q50 20 46 30 Q40 36 34 30 Q30 20 40 6 Z', fill: '#ff7a1a' }), S('path', { d: 'M12 38 Q40 36 68 38 Q66 60 40 64 Q14 60 12 38 Z', fill: '#b5532a' })]); }));
+    if (kind === 's' && n >= 30) return S('svg', { viewBox: '0 0 160 70', width: 160, height: 70, class: 'sc sc-tree fxa', 'aria-hidden': 'true' }, [S('rect', { x: 76, y: 34, width: 8, height: 30, rx: 3, fill: '#7a4a24' }), S('g', { class: 'sc-crown' }, [S('circle', { cx: 80, cy: 28, r: 20, fill: '#2a9d8f' }), S('circle', { cx: 64, cy: 36, r: 13, fill: '#3bb5a5' }), S('circle', { cx: 97, cy: 35, r: 14, fill: '#34a899' })]), S('path', { d: 'M20 66 H140', stroke: '#b9a77a', 'stroke-width': '3', 'stroke-linecap': 'round' })]);
+    if (kind === 's' && n >= 7) return S('svg', { viewBox: '0 0 160 70', width: 160, height: 70, class: 'sc sc-sun fxa', 'aria-hidden': 'true' }, [S('circle', { class: 'sc-sunc', cx: 80, cy: 46, r: 17, fill: '#ffc21a' }), S('g', { class: 'sc-rays', stroke: '#ffc21a', 'stroke-width': '3', 'stroke-linecap': 'round' }, [S('path', { d: 'M80 16 V8 M52 26 L46 20 M108 26 L114 20 M40 46 H30 M120 46 H130' })]), S('path', { d: 'M0 70 V54 Q40 40 80 56 Q120 40 160 54 V70 Z', fill: '#2a6f5f' })]);
+    return S('svg', { viewBox: '0 0 80 70', width: 80, height: 70, class: 'sc sc-lamp fxa', 'aria-hidden': 'true' }, [S('path', { class: 'lamp-flame', d: 'M40 6 Q50 20 46 30 Q40 36 34 30 Q30 20 40 6 Z', fill: '#ff7a1a' }), S('path', { d: 'M12 38 Q40 36 68 38 Q66 60 40 64 Q14 60 12 38 Z', fill: '#b5532a' })]);
+  }
+  var msBusy = false;
+  B.mile = {
+    pending: function () { var seen = (lget('bh-ms2') || '').split(','), lang = set.focus, out = []; MS.forEach(function (m) { var id = m[0] + m[1]; if (seen.indexOf(id) < 0 && msVal(m[0], lang) >= m[1]) out.push(m); }); return out; },
+    check: function () {
+      if (msBusy) return; var p = B.mile.pending(); if (!p.length) return;
+      var seen = (lget('bh-ms2') || '').split(',').filter(Boolean);
+      // mark every reached milestone as seen but celebrate the biggest of each kind once
+      var best = {}; p.forEach(function (m) { seen.push(m[0] + m[1]); if (!best[m[0]] || m[1] > best[m[0]][1]) best[m[0]] = m; }); lset('bh-ms2', seen.join(','));
+      var list = Object.keys(best).map(function (k) { return best[k]; }); msBusy = true; (function next() { var m = list.shift(); if (!m) { msBusy = false; return; } B.mile.show(m, next); })();
+    },
+    show: function (m, done) {
+      var kind = m[0], n = m[1], card = h('div', { class: 'mile fxa', role: 'status', 'data-m': kind + n }, [
+        h('div', { class: 'mile-art' }, [scene(kind, n), B.myna(kind === 's' && n >= 7 ? 'cheer' : 'proud', 72)]),
+        h('div', { class: 'mile-t' }, [h('b', { text: t('ms_' + kind, { n: n }) }), h('span', { text: t('ms_sub_' + kind) })]),
+        h('button', { type: 'button', class: 'abtn', 'aria-label': t('close'), text: '✕', onclick: close })]);
+      var tm; function close() { clearTimeout(tm); if (card.parentNode) card.parentNode.removeChild(card); if (done) setTimeout(done, 300); }
+      document.body.appendChild(card); if (B.fx) { B.fx.done(); if (!noMotion()) B.fx.celebrate(); } tm = setTimeout(close, 7000);
+    }
+  };
+})(window.B);
+
+;
+/* Bhasha growth data: role-play scenarios, audio stories, survival packs, grammar cards.
+   Role-plays, stories and packs are built only from phrase ids that already exist in the phrasebook, so they work in all 17 languages.
+   Grammar cards (rule text and examples) are drafts: they must be reviewed by native speakers (see README). */
+(function (B) {
+  'use strict';
+
+  // ---------- Role-play: a partner line, then two or three replies. ok:false means the partner does not follow.
+  // node: { s: partner phrase id, o: [[reply phrase id, ok, next node or null], ...] }   null = end of the scene
+  B.ROLES = [
+    { id: 'cafe', icon: '☕', start: 'a', nodes: {
+      a: { s: 'tea-or-coffee', o: [['tea', 1, 'b'], ['coffee', 1, 'c'], ['toilet', 0, 'a']] },
+      b: { s: 'milk-q', o: [['with-milk', 1, 'd'], ['two-nights', 0, 'b'], ['no-sugar', 1, 'd']] },
+      c: { s: 'sugar-q', o: [['no-sugar', 1, 'd'], ['hotel', 0, 'c'], ['yes', 1, 'd']] },
+      d: { s: 'eat-here-q', o: [['take-away', 1, 'e'], ['train-q', 0, 'd'], ['sit', 1, 'e']] },
+      e: { s: 'here-bill', o: [['thanks', 1, 'f'], ['lost', 0, 'e']] },
+      f: { s: 'come-again', o: [['bye', 1, null], ['thanks', 1, null]] } } },
+    { id: 'market', icon: '🛍', start: 'a', nodes: {
+      a: { s: 'help-you-q', o: [['price', 1, 'b'], ['fever', 0, 'a'], ['just-looking', 1, 'g']] },
+      b: { s: 'price-500', o: [['expensive', 1, 'c'], ['take', 1, 'e'], ['doctor', 0, 'b']] },
+      c: { s: 'price-400', o: [['take', 1, 'e'], ['reduce', 1, 'd'], ['sad', 0, 'c']] },
+      d: { s: 'fixed-small', o: [['take', 1, 'e'], ['thanks', 1, 'e']] },
+      e: { s: 'cash-or-card', o: [['pay-card', 1, 'f'], ['wake-up', 0, 'e']] },
+      f: { s: 'bag-q', o: [['no-bag', 1, 'h'], ['yes-please', 1, 'h'], ['rain-tomorrow', 0, 'f']] },
+      g: { s: 'this-good', o: [['price', 1, 'b'], ['thanks', 1, 'h']] },
+      h: { s: 'nice-day', o: [['you-too', 1, null], ['thanks', 1, null]] } } },
+    { id: 'lost', icon: '🧭', start: 'a', nodes: {
+      a: { s: 'you-lost-q', o: [['lost', 1, 'b'], ['delicious', 0, 'a'], ['yes', 1, 'b']] },
+      b: { s: 'where-go', o: [['station', 1, 'c'], ['airport', 1, 'c'], ['tired', 0, 'b']] },
+      c: { s: 'straight-then-left', o: [['far', 1, 'd'], ['sorry', 0, 'c'], ['understand', 1, 'd']] },
+      d: { s: 'five-min-walk', o: [['thanks-help', 1, 'e'], ['no', 0, 'd']] },
+      e: { s: 'welcome', o: [['bye', 1, null], ['take-care', 1, null]] } } },
+    { id: 'doctor', icon: '🩺', start: 'a', nodes: {
+      a: { s: 'problem-q', o: [['headache', 1, 'b'], ['fever', 1, 'b'], ['stomachache', 1, 'b'], ['bus', 0, 'a']] },
+      b: { s: 'since-when-q', o: [['three-days', 1, 'c'], ['since-yesterday', 1, 'c'], ['tomorrow', 0, 'b']] },
+      c: { s: 'tablet', o: [['understand', 1, 'd'], ['thanks', 1, 'd'], ['milk', 0, 'c']] },
+      d: { s: 'rest-water', o: [['thanks-help', 1, 'e'], ['rice', 0, 'd']] },
+      e: { s: 'take-care', o: [['bye', 1, null], ['thanks', 1, null]] } } },
+    { id: 'hotel', icon: '🏨', start: 'a', nodes: {
+      a: { s: 'reservation-q', o: [['have-reservation', 1, 'b'], ['bill', 0, 'a']] },
+      b: { s: 'passport-pls', o: [['passport', 1, 'c'], ['map', 0, 'b']] },
+      c: { s: 'nights-q', o: [['two-nights', 1, 'd'], ['n-ten', 1, 'd'], ['tea', 0, 'c']] },
+      d: { s: 'third-floor', o: [['breakfast-incl', 1, 'e'], ['wifi-q', 1, 'f'], ['happy', 0, 'd']] },
+      e: { s: 'breakfast-8', o: [['thanks', 1, null], ['wifi-q', 1, 'f']] },
+      f: { s: 'wifi-pass', o: [['thanks', 1, null], ['thank-so-much', 1, null]] } } },
+    { id: 'dinner', icon: '🍛', start: 'a', nodes: {
+      a: { s: 'come-dinner', o: [['thank-invite', 1, 'b'], ['yes-please', 1, 'b'], ['police', 0, 'a']] },
+      b: { s: 'come-in', o: [['thanks', 1, 'c'], ['train-late', 0, 'b']] },
+      c: { s: 'water-q', o: [['yes-please', 1, 'd'], ['no-thanks', 1, 'd'], ['five-oclock', 0, 'c']] },
+      d: { s: 'dinner-ready', o: [['delicious', 1, 'e'], ['cold', 0, 'd']] },
+      e: { s: 'more-q', o: [['enough', 1, 'f'], ['more', 1, 'f'], ['airport', 0, 'e']] },
+      f: { s: 'visit-again', o: [['thank-so-much', 1, null], ['thanks', 1, null]] } } }
+  ];
+
+  // ---------- Audio stories: three levels, lines spoken one after another by two voices in turn
+  // level 1: slow, text shown. level 2: normal speed, meaning hidden. level 3: audio only, then questions.
+  B.TALES = [
+    { id: 'morning', level: 1, icon: '🌅', lines: ['morning', 'how', 'fine', 'tea-or-coffee', 'tea', 'thanks'] },
+    { id: 'shop', level: 1, icon: '🛒', lines: ['help-you-q', 'price', 'price-500', 'expensive', 'price-400', 'take'] },
+    { id: 'visit', level: 1, icon: '🏡', lines: ['come-dinner', 'thank-invite', 'come-in', 'sit', 'water-q', 'yes-please'] },
+    { id: 'train', level: 2, icon: '🚆', lines: ['train-q', 'leaves-six', 'platform-q', 'platform-two', 'tickets-two', 'seat-free', 'yes-please', 'train-late'] },
+    { id: 'clinic', level: 2, icon: '🩺', lines: ['problem-q', 'headache', 'since-when-q', 'three-days', 'prescription-q', 'tablet', 'rest-water', 'thanks'] },
+    { id: 'city', level: 2, icon: '🏙', lines: ['you-lost-q', 'lost', 'where-go', 'station', 'straight-then-left', 'five-min-walk', 'thanks-help', 'welcome'] },
+    { id: 'job', level: 3, icon: '💼', lines: ['hello', 'intro-yourself', 'engineer', 'experience-q', 'experience-five', 'when-start', 'start-tomorrow', 'deadline-q', 'deadline-friday', 'well-done'] },
+    { id: 'rain', level: 3, icon: '🌧', lines: ['raining', 'umbrella-q', 'take-mine', 'cold-outside', 'come-in', 'tea', 'power-cut', 'power-soon', 'dinner-ready', 'delicious'] },
+    { id: 'fest', level: 3, icon: '🪔', lines: ['festival-q', 'festival-diwali', 'what-need', 'want-this', 'fixed-q', 'fixed-small', 'take', 'gift-q', 'gift-yes', 'nice-day'] }
+  ];
+
+  // ---------- Survival packs: the phrases you may need in a hurry, grouped by situation
+  B.PACKS = [
+    { id: 'emergency', icon: '🚨', ids: ['emergency', 'help', 'police', 'ambulance', 'call-doctor', 'lost', 'hurts', 'sick', 'stay-there', 'where-are-you', 'dont-understand', 'english-q', 'slowly', 'can-help'] },
+    { id: 'health', icon: '🏥', ids: ['hospital', 'doctor', 'pharmacy', 'medicine', 'headache', 'fever', 'stomachache', 'cough', 'dizzy', 'sore-throat', 'toothache', 'allergic', 'allergic-nuts', 'since-yesterday', 'rest'] },
+    { id: 'transport', icon: '🚆', ids: ['station', 'airport', 'bus', 'taxi', 'ticket', 'one-way', 'fare-q', 'which-bus', 'platform-q', 'meter', 'take-address', 'map', 'right-way-q', 'far', 'how-long', 'left', 'right', 'straight', 'stop'] },
+    { id: 'stay', icon: '🏨', ids: ['hotel', 'have-reservation', 'passport', 'two-nights', 'breakfast-incl', 'wifi-q', 'wifi-pass', 'charge-phone', 'toilet', 'light-broken', 'fan-on', 'lock-door', 'leaving-today'] },
+    { id: 'food', icon: '🍽', ids: ['hungry', 'water', 'glass-water', 'menu-pls', 'recommend', 'table-two', 'vegetarian', 'veg-dishes-q', 'notspicy', 'no-onion', 'allergic-nuts', 'more-water', 'take-away', 'delicious', 'enough', 'bill'] },
+    { id: 'money', icon: '💱', ids: ['price', 'expensive', 'reduce', 'discount', 'cheaper', 'take', 'just-looking', 'card', 'pay-phone', 'receipt', 'atm', 'exchange-q', 'post-q', 'sim-card', 'no-bag'] },
+    { id: 'talk', icon: '🗣', ids: ['hello', 'thanks', 'please', 'sorry', 'excuse', 'yes', 'no', 'dont-understand', 'repeat', 'slowly', 'write-down', 'how-say', 'what-mean', 'learning-lang', 'wait', 'call-me', 'phone-q'] },
+    { id: 'time', icon: '⏱', ids: ['time', 'today', 'tomorrow', 'yesterday', 'five-min', 'open-q', 'close-q', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun', 'n-one', 'n-two', 'n-three', 'n-five', 'n-ten', 'n-hundred'] }
+  ];
+
+  // ---------- Grammar cards: 60 seconds each. w = words of the example, g = what each word means, en = whole sentence.
+  var C = function (r, w, g, en) { return { r: r, w: w, g: g, en: en }; };
+  B.GRAM = {
+    te: { wo: C('Telugu is Subject, Object, Verb. The verb comes last, and it carries the person: ending -ను means "I".', ['నేను', 'అన్నం', 'తింటాను'], ['I', 'rice', 'eat (I)'], 'I eat rice.'),
+      pp: C('After the noun come short endings or words, not before it. లో = in, కి = to, నుండి = from.', ['నేను', 'ఇంటి', 'నుండి', 'వచ్చాను'], ['I', 'house’s', 'from', 'came'], 'I came from home.'),
+      gn: C('Nouns take no gender word, but "he" and "she" differ: అతను, ఆమె. The verb ending follows: వెళ్ళాడు (he went), వెళ్ళింది (she went).', ['ఆమె', 'బడికి', 'వెళ్ళింది'], ['she', 'to school', 'went (she)'], 'She went to school.') },
+    hi: { wo: C('Hindi is Subject, Object, Verb. The verb goes last, with the helping verb after it.', ['मैं', 'चावल', 'खाता', 'हूँ'], ['I', 'rice', 'eat', 'am'], 'I eat rice.'),
+      pp: C('Hindi uses postpositions: they come after the noun. में = in, से = from, को = to, पर = on.', ['मैं', 'घर', 'से', 'आया'], ['I', 'house', 'from', 'came'], 'I came from home.'),
+      gn: C('Every noun is masculine or feminine, and verbs and adjectives change to match: जाता (m), जाती (f).', ['लड़की', 'स्कूल', 'जाती', 'है'], ['girl', 'school', 'goes (f)', 'is'], 'The girl goes to school.') },
+    kn: { wo: C('Kannada is Subject, Object, Verb. The verb sits at the end and shows who does it.', ['ನಾನು', 'ಅನ್ನ', 'ತಿನ್ನುತ್ತೇನೆ'], ['I', 'rice', 'eat (I)'], 'I eat rice.'),
+      pp: C('Case endings join the noun: -ಲ್ಲಿ = in, -ಗೆ = to, -ಇಂದ = from.', ['ನಾನು', 'ಮನೆಯಿಂದ', 'ಬಂದೆ'], ['I', 'from home', 'came'], 'I came from home.'),
+      gn: C('"He" is ಅವನು, "she" is ಅವಳು, "it" is ಅದು. The verb ending changes with them.', ['ಅವಳು', 'ಶಾಲೆಗೆ', 'ಹೋದಳು'], ['she', 'to school', 'went (she)'], 'She went to school.') },
+    ta: { wo: C('Tamil is Subject, Object, Verb. The verb closes the sentence and carries the person.', ['நான்', 'சாதம்', 'சாப்பிடுகிறேன்'], ['I', 'rice', 'eat (I)'], 'I eat rice.'),
+      pp: C('Endings and short words follow the noun: -இல் = in, -க்கு = to, இருந்து = from.', ['நான்', 'வீட்டில்', 'இருந்து', 'வந்தேன்'], ['I', 'in house', 'from', 'came'], 'I came from home.'),
+      gn: C('Third person shows gender in the verb: அவன் சென்றான் (he went), அவள் சென்றாள் (she went), அது சென்றது (it went).', ['அவள்', 'பள்ளிக்குச்', 'சென்றாள்'], ['she', 'to school', 'went (she)'], 'She went to school.') },
+    ml: { wo: C('Malayalam is Subject, Object, Verb. The verb comes last and is the same for every person.', ['ഞാൻ', 'ചോറ്', 'കഴിക്കുന്നു'], ['I', 'rice', 'eat'], 'I eat rice.'),
+      pp: C('Endings join the noun: -ൽ = in, -ലേക്ക് = to. For "from" a word follows: നിന്ന്.', ['ഞാൻ', 'വീട്ടിൽ', 'നിന്ന്', 'വന്നു'], ['I', 'in house', 'from', 'came'], 'I came from home.'),
+      gn: C('Verbs do not change for gender or person. Only pronouns do: അവൻ (he), അവൾ (she), അത് (it).', ['അവൾ', 'സ്കൂളിൽ', 'പോയി'], ['she', 'at school', 'went'], 'She went to school.') },
+    bn: { wo: C('Bengali is Subject, Object, Verb. The verb comes last.', ['আমি', 'ভাত', 'খাই'], ['I', 'rice', 'eat'], 'I eat rice.'),
+      pp: C('Endings join the noun: -তে = in, -কে = to. For "from" a word follows: থেকে.', ['আমি', 'বাড়ি', 'থেকে', 'এসেছি'], ['I', 'house', 'from', 'have come'], 'I have come from home.'),
+      gn: C('Bengali has no grammatical gender. "সে" means he or she, and the verb is the same for both.', ['সে', 'স্কুলে', 'গেছে'], ['he or she', 'to school', 'has gone'], 'He or she has gone to school.') },
+    mr: { wo: C('Marathi is Subject, Object, Verb. The verb sits last.', ['मी', 'भात', 'खातो'], ['I', 'rice', 'eat (m)'], 'I eat rice. (A woman says खाते.)'),
+      pp: C('Endings join the noun: घर → घरात (in the house). Words like सोबत (with) follow the noun.', ['तो', 'माझ्या', 'सोबत', 'आला'], ['he', 'my', 'with', 'came'], 'He came with me.'),
+      gn: C('Three genders: तो (m), ती (f), ते (n). The verb matches: गेला, गेली, गेले.', ['ती', 'शाळेत', 'गेली'], ['she', 'to school', 'went (she)'], 'She went to school.') },
+    gu: { wo: C('Gujarati is Subject, Object, Verb. The verb comes last, with છું after it.', ['હું', 'ભાત', 'ખાઉં', 'છું'], ['I', 'rice', 'eat', 'am'], 'I eat rice.'),
+      pp: C('Postpositions follow the noun: માં = in, થી = from, ને = to. Many join the noun: ઘરમાં.', ['તે', 'મારી', 'સાથે', 'આવ્યો'], ['he', 'my', 'with', 'came'], 'He came with me.'),
+      gn: C('Three genders: ગયો (he went), ગઈ (she went), ગયું (it went). Verbs and adjectives match.', ['તે', 'શાળામાં', 'ગઈ'], ['she', 'in school', 'went (she)'], 'She went to school.') },
+    as: { wo: C('Assamese is Subject, Object, Verb. The verb comes last.', ['মই', 'ভাত', 'খাওঁ'], ['I', 'rice', 'eat'], 'I eat rice.'),
+      pp: C('Endings join the noun: -ত = in, -লৈ = to. For "from", পৰা follows the noun.', ['মই', 'ঘৰৰ', 'পৰা', 'আহিছোঁ'], ['I', 'of house', 'from', 'have come'], 'I have come from home.'),
+      gn: C('Assamese has no grammatical gender. তেওঁ (respectful) and সি (familiar) mean he or she.', ['তেওঁ', 'স্কুললৈ', 'গ’ল'], ['he or she', 'to school', 'went'], 'He or she went to school.') },
+    ko: { wo: C('Korean is Subject, Object, Verb, with small particles marking each role. The verb is last.', ['저는', '밥을', '먹어요'], ['I (topic)', 'rice (object)', 'eat'], 'I eat rice.'),
+      pp: C('Particles follow the noun: 에 = to or at, 에서 = from or at (an action), 와/과 = with.', ['저는', '집에서', '왔어요'], ['I (topic)', 'from home', 'came'], 'I came from home.'),
+      gn: C('Korean has no grammatical gender and no articles. 그녀 (she) exists, but names and titles are used more.', ['그녀는', '학교에', '갔어요'], ['she (topic)', 'to school', 'went'], 'She went to school.') },
+    es: { wo: C('Spanish is Subject, Verb, Object. The subject is often dropped, and adjectives usually follow the noun.', ['Como', 'arroz', 'blanco'], ['I eat', 'rice', 'white'], 'I eat white rice.'),
+      pp: C('Prepositions come before the noun: en = in, de = from or of, a = to, con = with.', ['Vengo', 'de', 'la', 'casa'], ['I come', 'from', 'the', 'house'], 'I come from the house.'),
+      gn: C('Nouns are masculine or feminine, and articles and adjectives match: el libro rojo, la casa roja.', ['La', 'casa', 'es', 'roja'], ['the (f)', 'house', 'is', 'red (f)'], 'The house is red.') },
+    de: { wo: C('In a main clause the verb is always second. If you start with a time word, the subject moves after the verb.', ['Heute', 'esse', 'ich', 'Reis'], ['today', 'eat', 'I', 'rice'], 'Today I eat rice.'),
+      pp: C('Prepositions come before the noun and decide its case: mit (with) takes the dative, für (for) the accusative.', ['Ich', 'gehe', 'mit', 'meinem', 'Freund'], ['I', 'go', 'with', 'my (dative)', 'friend'], 'I go with my friend.'),
+      gn: C('Three genders: der (m), die (f), das (n). Learn every noun together with its article.', ['Das', 'Mädchen', 'liest', 'die', 'Zeitung'], ['the (n)', 'girl', 'reads', 'the (f)', 'newspaper'], 'The girl reads the newspaper.') },
+    fr: { wo: C('French is Subject, Verb, Object, but a pronoun object goes before the verb. Most adjectives follow the noun.', ['Je', 'le', 'mange'], ['I', 'it', 'eat'], 'I eat it.'),
+      pp: C('Prepositions come before the noun: à = to or at, de = of or from, dans = in, avec = with.', ['Je', 'viens', 'de', 'la', 'maison'], ['I', 'come', 'from', 'the', 'house'], 'I come from the house.'),
+      gn: C('Nouns are masculine or feminine, and articles and adjectives match: le livre rouge, la maison rouge.', ['La', 'maison', 'est', 'grande'], ['the (f)', 'house', 'is', 'big (f)'], 'The house is big.') },
+    en: { wo: C('English is Subject, Verb, Object, and an adjective comes before its noun.', ['I', 'eat', 'white', 'rice'], ['subject', 'verb', 'adjective', 'object'], 'I eat white rice.'),
+      pp: C('Prepositions come before the noun: in, on, at, from, with.', ['I', 'came', 'from', 'the', 'house'], ['I', 'came', 'from', 'the', 'house'], 'I came from the house.'),
+      gn: C('English nouns have no grammatical gender. Only the pronouns he, she and it, and his and her, show it.', ['She', 'went', 'to', 'school'], ['she', 'went', 'to', 'school'], 'She went to school.') },
+    or: { wo: C('Odia is Subject, Object, Verb. The verb comes last.', ['ମୁଁ', 'ଭାତ', 'ଖାଏ'], ['I', 'rice', 'eat'], 'I eat rice.'),
+      pp: C('Endings join the noun: -ରେ = in, -କୁ = to, -ରୁ = from.', ['ମୁଁ', 'ଘରୁ', 'ଆସିଛି'], ['I', 'from home', 'have come'], 'I have come from home.'),
+      gn: C('Odia has no grammatical gender. ସେ means he or she, and the verb is the same.', ['ସେ', 'ସ୍କୁଲକୁ', 'ଗଲା'], ['he or she', 'to school', 'went'], 'He or she went to school.') },
+    ne: { wo: C('Nepali is Subject, Object, Verb. The verb comes last.', ['म', 'भात', 'खान्छु'], ['I', 'rice', 'eat'], 'I eat rice.'),
+      pp: C('Postpositions follow the noun: मा = in, बाट = from, लाई = to. Many join the noun: घरमा.', ['म', 'घरबाट', 'आएँ'], ['I', 'from home', 'came'], 'I came from home.'),
+      gn: C('Nouns have no gender, but a past verb can show it: गयो (he went), गई (she went).', ['उनी', 'स्कुल', 'गइन्'], ['she (respectful)', 'school', 'went'], 'She went to school.') },
+    ja: { wo: C('Japanese is Subject, Object, Verb, with particles marking each role. The verb is last.', ['わたしは', 'ごはんを', 'たべます'], ['I (topic)', 'rice (object)', 'eat'], 'I eat rice.'),
+      pp: C('Particles come after the noun: に = to or at, で = at or by, から = from, と = with.', ['わたしは', 'いえ', 'から', 'きました'], ['I (topic)', 'home', 'from', 'came'], 'I came from home.'),
+      gn: C('Japanese has no grammatical gender and no articles. Verbs do not change for who does the action.', ['かのじょは', 'がっこうに', 'いきました'], ['she (topic)', 'to school', 'went'], 'She went to school.') }
+  };
+})(window.B = window.B || {});
+
+;
+/* Audio lessons, Role-play and Audio stories. Everything is built from the phrasebook, spoken by the device voice, and kept on this device. */
+(function (B) {
+  'use strict';
+  var U = B.ui, h = U.h, t = U.t, set = U.set, $ = U.$;
+  B.views = B.views || {};
+  var G = B.grow = { pace: 1, cleanups: [] };
+  var prevClean = B.views._cleanup;
+  B.views._cleanup = function () { if (prevClean) prevClean(); G.cleanups.forEach(function (f) { try { f(); } catch (e) { } }); G.cleanups = []; };
+
+  var PM = null;
+  function P(id) { if (!PM) { PM = {}; B.PHRASES.forEach(function (p) { PM[p.id] = p; }); } return PM[id]; }
+  G.phrase = P;
+  function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; }
+  G.shuffle = shuffle;
+  function rom(txt, lang) { return (B.isBrahmic(txt) || lang === 'ja' || lang === 'ko') ? B.translit(txt, set.scheme, lang) : ''; }
+  G.rom = rom;
+  function langSel(id, lang, fn) {
+    var s = h('select', { id: id, 'aria-label': t('language') }, B.LEARN.map(function (l) { return h('option', { value: l, text: U.langNative(l) + ' · ' + U.langName(l) }); })); s.value = lang;
+    s.addEventListener('change', function () { fn(s.value); });
+    return h('div', { class: 'tf' }, [h('label', { for: id, text: t('language') }), s]);
+  }
+  G.langSel = langSel;
+  // the meaning shown for a phrase: English, or (for learners of English) the interface language
+  function meaning(p, lang) { return U.mn(p, lang); }
+  function promptLang(p, lang) { return lang === 'en' ? ((set.ui !== 'en' && p[set.ui]) ? set.ui : 'hi') : 'en'; }
+  G.meaning = meaning;
+  function wl(ms) { return Math.max(0, Math.round(ms * G.pace)); }
+  function stageLabel(i) { var s = U.stages()[i]; return (i + 1) + ' · ' + t('cat_' + s.cat) + (s.parts > 1 ? ' ' + s.part : ''); }
+  G.stageLabel = stageLabel;
+  function head(app, key, lede) { app.appendChild(h('div', { class: 'gh' }, [h('div', null, [h('h1', { text: t('nav_' + key) }), h('p', { class: 'lede', text: t(lede) })]), B.myna(key === 'audio' ? 'happy' : 'proud', 76)])); }
+  function qs(k) { try { return new URLSearchParams(location.search).get(k); } catch (e) { return null; } }
+  var wake = null;
+  function wakeOn() { try { if (navigator.wakeLock && navigator.wakeLock.request) navigator.wakeLock.request('screen').then(function (w) { wake = w; }).catch(function () { }); } catch (e) { } }
+  function wakeOff() { try { if (wake) { wake.release(); wake = null; } } catch (e) { } }
+
+  // ================= Audio lessons: hear, try, hear again, with pauses for you to speak
+  var AL = { lang: null, stage: null, size: 8 };
+  B.views.audio = function (app) {
+    U.stopSpeak(); app.textContent = ''; AL.lang = AL.lang || set.focus;
+    var qsStage = qs('stage'); if (qsStage != null && /^\d+$/.test(qsStage)) { AL.stage = Math.min(+qsStage, U.stages().length - 1); AL.lang = set.focus; }
+    if (AL.stage == null) AL.stage = U.nextStage(AL.lang);
+    head(app, 'audio', 'alLede');
+    var lsel = langSel('al-lang', AL.lang, function (v) { AL.lang = v; AL.stage = U.nextStage(v); B.views.audio(app); });
+    var ssel = h('select', { id: 'al-stage', 'aria-label': t('al_from') }, U.stages().map(function (s, i) { var st = U.stageState(AL.lang, s); return h('option', { value: String(i), text: stageLabel(i) + (st.done ? ' ✓' : ' (' + st.n + '/' + st.of + ')') }); })); ssel.value = String(AL.stage);
+    ssel.addEventListener('change', function () { AL.stage = +ssel.value; });
+    var zsel = h('select', { id: 'al-size', 'aria-label': t('al_size') }, [6, 8, 12].map(function (n) { return h('option', { value: String(n), text: t('al_n', { n: n }) }); })); zsel.value = String(AL.size); zsel.addEventListener('change', function () { AL.size = +zsel.value; });
+    var keep = h('input', { type: 'checkbox', id: 'al-wake' }); keep.checked = true;
+    app.appendChild(h('div', { class: 'tools' }, [lsel, h('div', { class: 'tf' }, [h('label', { for: 'al-stage', text: t('al_from') }), ssel]), h('div', { class: 'tf' }, [h('label', { for: 'al-size', text: t('al_size') }), zsel])]));
+    var stage = h('div', { class: 'panel al-stage', id: 'al-box' });
+    app.appendChild(stage);
+    function setup() {
+      stage.textContent = '';
+      stage.appendChild(h('ol', { class: 'steps' }, ['al_s1', 'al_s2', 'al_s3', 'al_s4'].map(function (k) { return h('li', { text: t(k) }); })));
+      stage.appendChild(h('div', { class: 'acts' }, [h('button', { type: 'button', class: 'abtn gold', id: 'al-go', text: '▶ ' + t('al_start'), onclick: start }), h('div', { class: 'tf chk' }, [keep, h('label', { for: 'al-wake', text: t('al_wake') })])]));
+      stage.appendChild(h('p', { class: 'note', text: t('al_note') }));
+    }
+    setup();
+
+    function start() {
+      var lang = AL.lang, st = U.stages()[AL.stage], x = U.prog.lang(lang), score0 = U.score(lang).total;
+      var fresh = shuffle(st.ids.filter(function (id) { return !x.ph[id]; })), seen = shuffle(st.ids.filter(function (id) { return x.ph[id]; }));
+      var ids = fresh.concat(seen).slice(0, Math.min(AL.size, st.ids.length)), steps = [], starts = [];
+      function tgtRec(id, recall) { steps.push({ k: 'en', id: id, recall: recall }); steps.push({ k: 'pause', id: id, ms: 2200, label: 'al_try', recall: recall, hide: 1 }); steps.push({ k: 'tg', id: id, recall: recall }); }
+      ids.forEach(function (id, i) {
+        starts.push(steps.length);
+        steps.push({ k: 'en', id: id }); steps.push({ k: 'pause', id: id, ms: 2000, label: 'al_try', hide: 1 });
+        steps.push({ k: 'slow', id: id }); steps.push({ k: 'pause', id: id, ms: 2800, label: 'al_repeat' }); steps.push({ k: 'tg', id: id });
+        if ((i + 1) % 3 === 0 || i === ids.length - 1) { var grp = ids.slice(Math.max(0, i - (i % 3 === 2 ? 2 : i % 3)), i + 1); if (grp.length >= 2) grp.forEach(function (g) { tgtRec(g, 1); }); }
+      });
+      var R = { seq: 0, i: 0, paused: false, timer: 0, stopK: null, stopped: false }, done = 0;
+      if (keep.checked) wakeOn();
+      G.cleanups.push(function () { R.stopped = true; R.seq++; clearTimeout(R.timer); U.stopSpeak(); wakeOff(); });
+      stage.textContent = ''; stage.appendChild(U.skel(3));
+      var prog = h('div', { class: 'al-prog' }, [h('i', { style: 'transform:scaleX(0)' })]), pos = h('span', { class: 'chip', id: 'al-pos' }), kind = h('span', { class: 'chip lr', id: 'al-kind' });
+      var enBox = h('div', { class: 'al-en', id: 'al-en', 'aria-live': 'polite' }), tgBox = h('div', { class: 'al-tg', id: 'al-tg' }), rmBox = h('div', { class: 'ph-r', id: 'al-rom' }), bar = h('div', { class: 'al-wait', hidden: true }, [h('i')]);
+      var bPause = h('button', { type: 'button', class: 'abtn', id: 'al-pause', text: '⏸ ' + t('al_pause'), onclick: function () { if (R.paused) resume(); else pause(); } });
+      var bSkip = h('button', { type: 'button', class: 'abtn', id: 'al-skip', text: '⏭ ' + t('al_skip'), onclick: skip }), bStop = h('button', { type: 'button', class: 'abtn', id: 'al-stop', text: '■ ' + t('stop'), onclick: function () { R.stopped = true; R.seq++; clearTimeout(R.timer); U.stopSpeak(); wakeOff(); setup(); } });
+      function showCard() { stage.textContent = ''; stage.appendChild(h('div', { class: 'al-top' }, [pos, kind])); stage.appendChild(prog); stage.appendChild(h('div', { class: 'al-card' }, [enBox, tgBox, rmBox, bar])); stage.appendChild(h('div', { class: 'acts' }, [bPause, bSkip, bStop])); }
+      function render(s) {
+        var p = P(s.id), lang2 = lang; pos.textContent = t('al_pos', { n: ids.indexOf(s.id) + 1, m: ids.length });
+        kind.textContent = ({ en: '🎧 ' + t('al_listen'), slow: '🐢 ' + t('slow'), tg: s.recall ? '🧠 ' + t('al_recall') : '🔁 ' + t('al_again'), pause: '🗣 ' + t(s.label) })[s.k] || '';
+        enBox.textContent = meaning(p, lang2);
+        var show = !(s.hide || s.k === 'en' && s.recall); tgBox.textContent = ''; rmBox.textContent = '';
+        var line = U.karaokeLine(p[lang2], lang2); line.classList.toggle('veil', !show); tgBox.appendChild(line); rmBox.textContent = show ? rom(p[lang2], lang2) : '';
+        prog.firstChild.style.transform = 'scaleX(' + Math.min(1, R.i / steps.length).toFixed(3) + ')';
+      }
+      function go(i) {
+        if (R.stopped) return; R.i = i; if (i >= steps.length) return finish();
+        var s = steps[i], my = ++R.seq, p = P(s.id); render(s); bar.hidden = true; if (R.stopK) { R.stopK(); R.stopK = null; }
+        function nxt() { if (my !== R.seq || R.stopped) return; go(i + 1); }
+        if (s.k === 'en') U.speak(meaning(p, AL.lang), promptLang(p, AL.lang), nxt, set.rate);
+        else if (s.k === 'pause') {
+          var ms = wl(s.ms + Math.min(3000, (p[AL.lang] || '').length * 55)); bar.hidden = false; bar.firstChild.style.animation = 'none'; void bar.offsetWidth; bar.firstChild.style.animation = 'bhWait ' + ms + 'ms linear forwards'; R.timer = setTimeout(nxt, ms);
+        } else {
+          var line = $('.kline', tgBox); line.classList.remove('veil'); rmBox.textContent = rom(p[AL.lang], AL.lang); var rate = s.k === 'slow' ? 0.62 : set.rate;
+          R.stopK = U.karaoke(tgBox, rate); U.speak(p[AL.lang], AL.lang, function () { if (R.stopK) R.stopK(true); nxt(); }, rate, s.k === 'slow');
+        }
+      }
+      function pause() { R.paused = true; R.seq++; clearTimeout(R.timer); U.stopSpeak(); if (R.stopK) R.stopK(); bPause.textContent = '▶ ' + t('al_resume'); }
+      function resume() { R.paused = false; bPause.textContent = '⏸ ' + t('al_pause'); go(R.i); }
+      function skip() { R.seq++; clearTimeout(R.timer); U.stopSpeak(); if (R.stopK) R.stopK(); R.paused = false; bPause.textContent = '⏸ ' + t('al_pause'); var nx = starts.filter(function (s) { return s > R.i; })[0]; if (nx == null) return finish(); go(nx); }
+      function finish() {
+        R.stopped = true; R.seq++; wakeOff(); U.prog.finish(lang, 'au', ids);
+        U.lessonEnd(stage, { lang: lang, title: t('al_done'), sub: t('al_done_sub'), done: ids.length, total: ids.length, score0: score0, words: ids, stats: [[t('al_stat_p'), ids.length], [t('al_stat_s'), Math.max(1, Math.round(steps.length * 4 / 60))]], actions: [{ label: '↻ ' + t('al_more'), gold: 1, fn: function () { AL.stage = U.nextStage(lang); B.views.audio(app); } }] });
+      }
+      setTimeout(function () { if (R.stopped) return; showCard(); go(0); }, wl(250));
+    }
+    if (qs('go') === '1') setTimeout(start, 60);
+  };
+
+  // ================= Role-play: a scene where your reply changes what the other person says
+  var RP = { lang: null };
+  B.views.roleplay = function (app) {
+    U.stopSpeak(); app.textContent = ''; RP.lang = RP.lang || set.focus; var lang = RP.lang;
+    head(app, 'roleplay', 'rpLede');
+    app.appendChild(h('div', { class: 'tools' }, [langSel('rp-lang', lang, function (v) { RP.lang = v; B.views.roleplay(app); })]));
+    var x = U.prog.lang(lang), grid = h('div', { class: 'cards rp-list' });
+    B.ROLES.forEach(function (r) {
+      var st = x.ro[r.id] || 0;
+      grid.appendChild(h('button', { type: 'button', class: 'card rp-card', 'data-r': r.id, onclick: function () { play(r); } }, [h('span', { class: 'ci', 'aria-hidden': 'true', text: r.icon }), h('h2', { text: t('role_' + r.id) }), h('span', { class: 'rp-stars', 'aria-label': st + '/3', text: '★'.repeat(st) + '☆'.repeat(3 - st) })]));
+    });
+    app.appendChild(grid);
+    var stage = h('div', { class: 'rp-stage', id: 'rp-stage' }); app.appendChild(stage); app.appendChild(h('p', { class: 'note', text: t('gNote') }));
+
+    function play(r) {
+      grid.hidden = true; stage.textContent = ''; var score0 = U.score(lang).total, mist = 0, used = [], node = r.nodes[r.start], alive = true, stopK = null, hint = h('input', { type: 'checkbox', id: 'rp-hint' });
+      hint.checked = lang !== 'en'; G.cleanups.push(function () { alive = false; U.stopSpeak(); });
+      var log = h('div', { class: 'rp-log fxa', 'aria-live': 'polite' }), opts = h('div', { class: 'rp-opts fxa' }), top = h('div', { class: 'acts' }, [h('button', { type: 'button', class: 'abtn', id: 'rp-back', text: '← ' + t('rp_back'), onclick: function () { alive = false; U.stopSpeak(); B.views.roleplay(app); } }), h('div', { class: 'tf chk' }, [hint, h('label', { for: 'rp-hint', text: t('rp_hint') })])]);
+      stage.appendChild(h('h2', { text: r.icon + ' ' + t('role_' + r.id) })); stage.appendChild(top); stage.appendChild(log); stage.appendChild(opts);
+      function bubble(side, id, extra) {
+        var p = P(id), line = U.karaokeLine(p[lang], lang), rr = rom(p[lang], lang);
+        var m = h('div', { class: 'rp-b ' + side + (extra ? ' ' + extra : '') }, [h('span', { class: 'rp-who', 'aria-hidden': 'true', text: side === 'them' ? '🧑' : '🙂' }), h('div', { class: 'rp-t' }, [line, rr ? h('div', { class: 'ph-r', text: rr }) : null, h('div', { class: 'ph-n rp-en', text: meaning(p, lang), hidden: !hint.checked })])]);
+        log.appendChild(m); m.scrollIntoView && m.scrollIntoView({ block: 'nearest' }); return m;
+      }
+      hint.addEventListener('change', function () { [].forEach.call(stage.querySelectorAll('.rp-en,.rp-oen'), function (n) { n.hidden = !hint.checked; }); });
+      function theirTurn(id, then, extra) {
+        if (!alive) return; var dots = h('div', { class: 'rp-b them typing fxa', 'aria-hidden': 'true' }, [h('span', { class: 'rp-who', text: '🧑' }), h('div', { class: 'dots' }, [h('i'), h('i'), h('i')])]);
+        log.appendChild(dots); opts.textContent = '';
+        setTimeout(function () {
+          if (!alive) return; if (dots.parentNode) dots.parentNode.removeChild(dots); var m = bubble('them', id, extra); stopK = U.karaoke(m, set.rate);
+          U.speak(P(id)[lang], lang, function () { if (stopK) stopK(true); if (alive && then) then(); }, set.rate);
+        }, wl(650));
+      }
+      function ask() {
+        if (!alive) return; opts.textContent = ''; var os = shuffle(node.o);
+        os.forEach(function (o) {
+          var p = P(o[0]), rr = rom(p[lang], lang), b = h('button', { type: 'button', class: 'abtn rp-opt', 'data-id': o[0], 'data-ok': o[1] ? '1' : '0' }, [h('span', { class: 'rp-ot', lang: lang, text: p[lang] }), rr ? h('small', { class: 'ph-r', text: rr }) : null, h('small', { class: 'ph-n rp-oen', text: meaning(p, lang), hidden: !hint.checked })]);
+          b.addEventListener('click', function () {
+            if (b.disabled) return; U.stopSpeak();
+            if (o[1]) { [].forEach.call(opts.children, function (c) { c.disabled = true; }); b.classList.add('right'); if (B.fx) B.fx.good(); var m = bubble('me', o[0]); U.speak(p[lang], lang, function () { if (!alive) return; used.push(o[0]); if (o[2]) { node = r.nodes[o[2]]; theirTurn(node.s, ask); } else end(); }, set.rate); }
+            else { mist++; b.classList.add('wrong'); b.disabled = true; if (B.fx) B.fx.bad(); bubble('me', o[0], 'miss'); theirTurn('pardon', ask, 'miss'); }
+          });
+          opts.appendChild(b);
+        });
+      }
+      function end() {
+        var stars = mist === 0 ? 3 : (mist <= 1 ? 2 : 1), ids = []; Object.keys(r.nodes).forEach(function (k) { ids.push(r.nodes[k].s); }); used.forEach(function (i) { ids.push(i); });
+        var uniq = ids.filter(function (v, i, a) { return a.indexOf(v) === i; }); U.prog.finish(lang, 'ro', uniq); U.prog.stars(lang, r.id, stars);
+        setTimeout(function () { if (!alive) return; U.lessonEnd(stage, { lang: lang, title: t('rp_done'), sub: t('rp_mist', { n: mist }), done: stars, total: 3, stars: stars, score0: score0, words: used, stats: [[t('rp_stat_t'), used.length], [t('rp_stat_m'), mist]], actions: [{ label: '↻ ' + t('rp_again'), gold: 1, fn: function () { play(r); } }, { label: '← ' + t('rp_back'), fn: function () { B.views.roleplay(app); } }] }); }, wl(500));
+      }
+      theirTurn(node.s, ask);
+    }
+    var auto = qs('r'); if (auto) { var rr = B.ROLES.filter(function (r) { return r.id === auto; })[0]; if (rr) setTimeout(function () { play(rr); }, 30); }
+  };
+
+  // ================= Audio stories: three levels, then questions about what you heard
+  var TL = { lang: null, level: 1 };
+  B.views.tales = function (app) {
+    U.stopSpeak(); app.textContent = ''; TL.lang = TL.lang || set.focus; var lang = TL.lang;
+    head(app, 'tales', 'taLede');
+    app.appendChild(h('div', { class: 'tools' }, [langSel('ta-lang', lang, function (v) { TL.lang = v; B.views.tales(app); })]));
+    var tabs = h('div', { class: 'seg', role: 'group', 'aria-label': t('ta_level') });
+    [1, 2, 3].forEach(function (lv) { tabs.appendChild(h('button', { type: 'button', class: 'abtn', 'data-lv': String(lv), 'aria-pressed': String(TL.level === lv), text: ['🌱', '🍃', '🌳'][lv - 1] + ' ' + t('lv_' + lv), onclick: function () { TL.level = lv; B.views.tales(app); } })); });
+    app.appendChild(tabs); app.appendChild(h('p', { class: 'note', text: t('lvd_' + TL.level) }));
+    var x = U.prog.lang(lang), grid = h('div', { class: 'cards ta-list' });
+    B.TALES.filter(function (s) { return s.level === TL.level; }).forEach(function (s) {
+      grid.appendChild(h('button', { type: 'button', class: 'card rp-card', 'data-s': s.id, onclick: function () { play(s); } }, [h('span', { class: 'ci', 'aria-hidden': 'true', text: s.icon }), h('h2', { text: t('tale_' + s.id) }), h('p', { text: t('ta_lines', { n: s.lines.length }) }), x.ta[s.id] ? h('span', { class: 'chip ok', text: '✓ ' + x.ta[s.id] }) : null]));
+    });
+    app.appendChild(grid); var stage = h('div', { class: 'rp-stage', id: 'ta-stage' }); app.appendChild(stage);
+
+    function play(s) {
+      grid.hidden = true; tabs.hidden = true; stage.textContent = ''; var alive = true, score0 = U.score(lang).total, lv = s.level, stopK = null, i = 0, paused = false;
+      G.cleanups.push(function () { alive = false; U.stopSpeak(); });
+      var log = h('div', { class: 'rp-log fxa', 'aria-live': 'polite' }), ctl = h('div', { class: 'acts' }), eq = h('div', { class: 'eq fxa', 'aria-hidden': 'true' }, [h('i'), h('i'), h('i'), h('i'), h('i')]), count = h('span', { class: 'chip', id: 'ta-pos' });
+      var bPause = h('button', { type: 'button', class: 'abtn', id: 'ta-pause', text: '⏸ ' + t('al_pause') }), bBack = h('button', { type: 'button', class: 'abtn', text: '← ' + t('rp_back'), onclick: function () { alive = false; U.stopSpeak(); B.views.tales(app); } });
+      ctl.appendChild(bPause); ctl.appendChild(bBack);
+      stage.appendChild(h('h2', { text: s.icon + ' ' + t('tale_' + s.id) })); stage.appendChild(h('div', { class: 'al-top' }, [count, h('span', { class: 'chip lr', text: ['🌱', '🍃', '🌳'][lv - 1] + ' ' + t('lv_' + lv) })])); if (lv === 3) stage.appendChild(eq); stage.appendChild(log); stage.appendChild(ctl);
+      var rate = lv === 1 ? Math.min(set.rate, 0.75) : set.rate;
+      function line() {
+        if (!alive) return; if (i >= s.lines.length) return quiz(); count.textContent = t('al_pos', { n: i + 1, m: s.lines.length });
+        var id = s.lines[i], p = P(id), side = i % 2 ? 'me' : 'them', rr = rom(p[lang], lang), body;
+        if (lv === 3) { body = h('div', { class: 'rp-b ' + side + ' hid' }, [h('span', { class: 'rp-who', text: side === 'them' ? '🧑' : '🙂' }), h('div', { class: 'rp-t' }, [h('span', { class: 'ph-n', text: '♪' })])]); }
+        else { var kl = U.karaokeLine(p[lang], lang), en = h('div', { class: 'ph-n rp-en', text: meaning(p, lang), hidden: lv === 2 }); body = h('div', { class: 'rp-b ' + side }, [h('span', { class: 'rp-who', text: side === 'them' ? '🧑' : '🙂' }), h('div', { class: 'rp-t' }, [kl, rr ? h('div', { class: 'ph-r', text: rr }) : null, en]), lv === 2 ? h('button', { type: 'button', class: 'abtn ta-peek', 'aria-label': t('ta_peek'), text: '👁', onclick: function () { en.hidden = !en.hidden; } }) : null]); }
+        log.appendChild(body); body.scrollIntoView && body.scrollIntoView({ block: 'nearest' }); eq.classList.add('on');
+        stopK = lv === 3 ? null : U.karaoke(body, rate);
+        U.speak(p[lang], lang, function () { eq.classList.remove('on'); if (stopK) stopK(true); if (!alive || paused) return; i++; setTimeout(line, wl(lv === 1 ? 700 : 350)); }, rate, lv === 1);
+      }
+      bPause.addEventListener('click', function () { paused = !paused; bPause.textContent = (paused ? '▶ ' + t('al_resume') : '⏸ ' + t('al_pause')); if (paused) { U.stopSpeak(); if (stopK) stopK(); eq.classList.remove('on'); } else line(); });
+      function quiz() {
+        if (!alive) return; ctl.hidden = true; eq.classList.remove('on'); var nq = [0, 2, 3, 4][lv], no = lv === 1 ? 2 : 3, qs2 = shuffle(s.lines.map(function (id, k) { return k; })).slice(0, nq), qi = 0, right = 0;
+        log.querySelectorAll('.hid').forEach(function (n) { n.classList.remove('hid'); });
+        if (lv === 3) { log.textContent = ''; s.lines.forEach(function (id, k) { var p = P(id); log.appendChild(h('div', { class: 'rp-b ' + (k % 2 ? 'me' : 'them') }, [h('span', { class: 'rp-who', text: k % 2 ? '🙂' : '🧑' }), h('div', { class: 'rp-t' }, [h('div', { class: 'ph-t', lang: lang, text: p[lang] }), h('div', { class: 'ph-n', text: meaning(p, lang) })])])); }); }
+        var box = h('section', { class: 'panel qz ta-quiz fxa' }); stage.appendChild(box);
+        function ask() {
+          if (!alive) return; box.textContent = ''; if (qi >= qs2.length) return finish();
+          var id = s.lines[qs2[qi]], p = P(id), pool = shuffle(s.lines.filter(function (x) { return x !== id && meaning(P(x), lang) !== meaning(p, lang); })).slice(0, no - 1), os = shuffle([id].concat(pool));
+          box.appendChild(h('h3', { text: t('ta_q', { n: qi + 1, m: qs2.length }) })); box.appendChild(h('div', { class: 'acts' }, [h('button', { type: 'button', class: 'abtn gold', id: 'ta-play', text: '🔊 ' + t('ta_hear'), onclick: function () { U.speak(p[lang], lang, null, set.rate); } })]));
+          var wrap = h('div', { class: 'qz-opts' }); os.forEach(function (oid) {
+            var b = h('button', { type: 'button', class: 'abtn opt ta-opt', 'data-id': oid, text: meaning(P(oid), lang) });
+            b.addEventListener('click', function () { if (wrap.getAttribute('data-done')) return; wrap.setAttribute('data-done', '1'); var ok = oid === id; if (ok) right++; b.classList.add(ok ? 'right' : 'wrong'); if (B.fx) (ok ? B.fx.good : B.fx.bad)(); [].forEach.call(wrap.children, function (c) { if (c.getAttribute('data-id') === id) c.classList.add('right'); }); box.appendChild(h('button', { type: 'button', class: 'abtn gold', id: 'ta-next', text: t('next'), onclick: function () { qi++; ask(); } })); });
+            wrap.appendChild(b);
+          }); box.appendChild(wrap); setTimeout(function () { U.speak(p[lang], lang, null, set.rate); }, wl(250));
+        }
+        ask();
+        function finish() {
+          var pass = right >= Math.ceil(nq / 2); if (pass) U.prog.tale(lang, s.id); U.prog.finish(lang, 'ta', s.lines);
+          U.lessonEnd(stage, { lang: lang, title: pass ? t('ta_done') : t('ta_retry'), sub: t('ta_score', { n: right, m: nq }), done: right, total: nq, score0: score0, words: s.lines, stats: [[t('ta_stat_l'), s.lines.length], [t('ta_stat_q'), right + '/' + nq]], actions: [{ label: '↻ ' + t('ta_again'), gold: 1, fn: function () { play(s); } }, { label: '← ' + t('rp_back'), fn: function () { B.views.tales(app); } }] });
+        }
+      }
+      line();
+    }
+    var auto = qs('s'); if (auto) { var ss = B.TALES.filter(function (x) { return x.id === auto; })[0]; if (ss) { TL.level = ss.level; setTimeout(function () { play(ss); }, 30); } }
+  };
+})(window.B);
+
+;
+/* Survival packs, Grammar cards, Build the sentence (drag and drop) and the Journey path with the Bhasha Score. */
+(function (B) {
+  'use strict';
+  var U = B.ui, h = U.h, t = U.t, set = U.set, $ = U.$, G = B.grow, P = G.phrase, shuffle = G.shuffle, rom = G.rom, langSel = G.langSel, meaning = G.meaning;
+  B.views = B.views || {};
+  function wl(ms) { return Math.max(0, Math.round(ms * G.pace)); }
+  function sepOf(lang) { return lang === 'ja' ? '' : ' '; }
+
+  // ================= Build the sentence: drag word tiles into the line (or tap them; keyboard works too)
+  U.buildGame = function (host, o) {
+    var lang = o.lang, toks = o.tokens.slice(), sep = sepOf(lang), tries = 0, order = toks.map(function (w, i) { return i; }), solved = false;
+    if (toks.length > 1) { var n = 0; do { order = shuffle(order); n++; } while (n < 8 && order.every(function (v, i) { return v === i; })); }
+    var lane = h('div', { class: 'bd-lane fxa', role: 'list', 'aria-label': t('bd_lane') }), tray = h('div', { class: 'bd-tray fxa', role: 'list', 'aria-label': t('bd_tray') });
+    var msg = h('p', { class: 'qz-res', 'aria-live': 'polite' }), bCheck = h('button', { type: 'button', class: 'abtn gold', id: 'bd-check', text: '✓ ' + t('check'), onclick: check }), bReset = h('button', { type: 'button', class: 'abtn', id: 'bd-reset', text: '↺ ' + t('bd_reset'), onclick: reset });
+    var tiles = toks.map(function (w, i) { return h('button', { type: 'button', class: 'bd-tile', role: 'listitem', lang: lang, 'data-i': String(i), text: w }); });
+    order.forEach(function (i) { tray.appendChild(tiles[i]); });
+    function tl() { return [].filter.call(lane.children, function (c) { return c.classList.contains('bd-tile'); }); }
+    function words() { return tl().map(function (c) { return c.textContent; }); }
+    function upd() { lane.classList.toggle('empty', !tl().length); bCheck.disabled = !!solved; }
+    function snap(b) { b.classList.remove('snap'); void b.offsetWidth; b.classList.add('snap'); }
+    function tapMove(b) { if (solved) return; if (b.parentNode === tray) { lane.appendChild(b); snap(b); } else { tray.appendChild(b); } tl().forEach(function (c) { c.classList.remove('ok', 'off'); }); upd(); if (B.fx) B.fx.tap(); }
+    function reset() { if (solved) return; tiles.forEach(function (b) { b.classList.remove('ok', 'off'); }); order.forEach(function (i) { tray.appendChild(tiles[i]); }); msg.textContent = ''; upd(); }
+    function inside(r, x, y, pad) { return x > r.left - pad && x < r.right + pad && y > r.top - pad && y < r.bottom + pad; }
+    tiles.forEach(function (b) {
+      b.addEventListener('click', function (e) { if (e.detail === 0) tapMove(b); }); // keyboard; pointer taps are handled below
+      b.addEventListener('pointerdown', function (e) {
+        if (e.button || solved) return; var sx = e.clientX, sy = e.clientY, moved = false, ghost = null, rc = b.getBoundingClientRect(), dx = sx - rc.left, dy = sy - rc.top;
+        try { b.setPointerCapture(e.pointerId); } catch (x) { }
+        function mv(ev) {
+          if (!moved && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 8) { moved = true; ghost = b.cloneNode(true); ghost.classList.add('bd-ghost'); ghost.style.width = rc.width + 'px'; document.body.appendChild(ghost); b.classList.add('lift'); }
+          if (moved) { ghost.style.transform = 'translate(' + (ev.clientX - dx) + 'px,' + (ev.clientY - dy) + 'px)'; lane.classList.toggle('over', inside(lane.getBoundingClientRect(), ev.clientX, ev.clientY, 14)); }
+        }
+        function up(ev) {
+          b.removeEventListener('pointermove', mv); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', up);
+          if (!moved) { if (ev.type === 'pointerup') tapMove(b); return; }
+          ghost.remove(); b.classList.remove('lift'); lane.classList.remove('over');
+          if (ev.type === 'pointercancel') return;
+          if (inside(lane.getBoundingClientRect(), ev.clientX, ev.clientY, 14)) {
+            var kids = tl().filter(function (c) { return c !== b; }), idx = kids.length;
+            for (var k = 0; k < kids.length; k++) { var r = kids[k].getBoundingClientRect(); if (ev.clientY < r.top || (ev.clientY <= r.bottom && ev.clientX < r.left + r.width / 2)) { idx = k; break; } }
+            lane.insertBefore(b, kids[idx] || null); snap(b);
+          } else tray.appendChild(b);
+          tl().forEach(function (c) { c.classList.remove('ok', 'off'); }); upd();
+        }
+        b.addEventListener('pointermove', mv); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+      });
+    });
+    function check() {
+      if (solved) return; var w = words();
+      if (w.length < toks.length) { msg.textContent = t('bd_all'); return; }
+      tries++; var okAll = true; tl().forEach(function (c, i) { var good = c.textContent === toks[i]; c.classList.toggle('ok', good); c.classList.toggle('off', !good); if (!good) okAll = false; });
+      if (okAll) {
+        solved = true; msg.textContent = t('bd_right'); tl().forEach(function (c, i) { c.classList.add('right'); c.style.setProperty('--i', i); }); lane.classList.add('glow'); upd(); if (B.fx) B.fx.good();
+        U.speak(toks.join(sep), lang, null, set.rate); if (o.onDone) o.onDone(tries === 1, tries);
+      } else { msg.textContent = t('bd_wrong'); lane.classList.remove('shake'); void lane.offsetWidth; lane.classList.add('shake'); if (B.fx) B.fx.bad(); }
+    }
+    host.appendChild(lane); host.appendChild(tray); host.appendChild(h('div', { class: 'acts' }, [bCheck, bReset, h('button', { type: 'button', class: 'abtn', 'aria-label': t('speak'), text: '🔊', onclick: function () { U.speak(toks.join(sep), lang, null, set.rate); } })])); host.appendChild(msg); upd();
+    return { solved: function () { return solved; }, tokens: toks };
+  };
+
+  var BD = { lang: null };
+  function tokensOf(p, lang) { return B.tokenize(p[lang], lang).filter(function (x) { return x.w; }).map(function (x) { return x.t; }); }
+  B.views.build = function (app) {
+    U.stopSpeak(); app.textContent = ''; BD.lang = BD.lang || set.focus; var lang = BD.lang;
+    app.appendChild(h('div', { class: 'gh' }, [h('div', null, [h('h1', { text: t('nav_build') }), h('p', { class: 'lede', text: t('bdLede') })]), B.myna('happy', 76)]));
+    app.appendChild(h('div', { class: 'tools' }, [langSel('bd-lang', lang, function (v) { BD.lang = v; B.views.build(app); })]));
+    var stage = h('div', { class: 'panel bd', id: 'bd-stage' }); app.appendChild(stage);
+    var pool = shuffle(B.PHRASES.filter(function (p) { var n = p[lang] ? tokensOf(p, lang).length : 0; return n >= 3 && n <= 7; })), N = 6, round = 0, first = 0, score0 = U.score(lang).total, ids = [];
+    function next() {
+      stage.textContent = ''; if (round >= N || round >= pool.length) return finish();
+      var p = pool[round], toks = tokensOf(p, lang); ids.push(p.id); G.last = { id: p.id, tokens: toks.slice() };
+      stage.appendChild(h('div', { class: 'al-top' }, [h('span', { class: 'chip', id: 'bd-pos', text: t('al_pos', { n: round + 1, m: N }) })]));
+      stage.appendChild(h('div', { class: 'al-en', text: meaning(p, lang) }));
+      var area = h('div', { class: 'bd-area' }); stage.appendChild(area);
+      var holder = h('div', { class: 'acts bd-next' });
+      U.buildGame(area, { lang: lang, tokens: toks, onDone: function (f) { if (f) first++; holder.appendChild(h('button', { type: 'button', class: 'abtn gold', id: 'bd-next', text: (round + 1 >= N || round + 1 >= pool.length) ? t('bd_finish') : t('next'), onclick: function () { round++; next(); } })); } });
+      stage.appendChild(holder);
+    }
+    function finish() {
+      var total = Math.min(N, pool.length); U.prog.finish(lang, 'bu', ids);
+      U.lessonEnd(stage, { lang: lang, title: t('bd_done'), sub: t('bd_first', { n: first, m: total }), done: first, total: total, score0: score0, words: ids, stats: [[t('bd_stat_r'), total], [t('bd_stat_f'), first]], actions: [{ label: '↻ ' + t('bd_again'), gold: 1, fn: function () { B.views.build(app); } }] });
+    }
+    G.cleanups.push(function () { U.stopSpeak(); }); next();
+  };
+
+  // ================= Grammar cards: 60 seconds each
+  var GR = { lang: null, card: 'wo' };
+  B.views.grammar = function (app) {
+    U.stopSpeak(); app.textContent = ''; GR.lang = GR.lang || set.focus; var lang = GR.lang, data = B.GRAM[lang];
+    app.appendChild(h('div', { class: 'gh' }, [h('div', null, [h('h1', { text: t('nav_grammar') }), h('p', { class: 'lede', text: t('grLede') })]), B.myna('proud', 76)]));
+    app.appendChild(h('div', { class: 'tools' }, [langSel('gr-lang', lang, function (v) { GR.lang = v; B.views.grammar(app); })]));
+    var tabs = h('div', { class: 'seg', role: 'group', 'aria-label': t('nav_grammar') }), done = U.prog.lang(lang).gr;
+    ['wo', 'pp', 'gn'].forEach(function (k) { tabs.appendChild(h('button', { type: 'button', class: 'abtn', 'data-c': k, 'aria-pressed': String(GR.card === k), text: (done[lang + k] ? '✓ ' : '') + t('gr_' + k), onclick: function () { GR.card = k; B.views.grammar(app); } })); });
+    app.appendChild(tabs);
+    if (!data) { app.appendChild(h('p', { class: 'empty', text: t('gr_none') })); return; }
+    var c = data[GR.card], sep = sepOf(lang), sentence = c.w.join(sep);
+    var card = h('section', { class: 'panel gr-card fxa' }, [h('div', { class: 'al-top' }, [h('span', { class: 'chip lr', text: '⏱ ' + t('gr_sec') }), h('span', { class: 'chip', text: U.langNative(lang) })]), h('h2', { text: t('gr_' + GR.card) }), h('p', { class: 'gr-rule', lang: 'en', text: c.r })]);
+    var grid = h('div', { class: 'gr-words', role: 'list' });
+    c.w.forEach(function (w, i) { var r = rom(w, lang); grid.appendChild(h('button', { type: 'button', class: 'gr-w', role: 'listitem', 'aria-label': w + ' = ' + c.g[i], onclick: function () { U.speak(w, lang, null, 0.7); } }, [h('span', { class: 'gr-t', lang: lang, text: w }), r ? h('small', { class: 'ph-r', text: r }) : null, h('small', { class: 'gr-g', lang: 'en', text: c.g[i] })])); });
+    card.appendChild(grid);
+    card.appendChild(h('div', { class: 'gr-en' }, [h('span', { lang: 'en', text: c.en }), h('button', { type: 'button', class: 'abtn', id: 'gr-say', 'aria-label': t('speak'), text: '🔊', onclick: function () { U.speak(sentence, lang, null, set.rate); } })]));
+    app.appendChild(card);
+    var tryBox = h('section', { class: 'panel gr-try' }, [h('h3', { text: t('gr_try') }), h('p', { class: 'note', text: t('gr_try_n') })]); app.appendChild(tryBox);
+    U.buildGame(tryBox, { lang: lang, tokens: c.w, onDone: function () { U.prog.lang(lang).gr[lang + GR.card] = 1; U.prog.save(); } });
+    app.appendChild(h('p', { class: 'note', text: t('gNote') }));
+  };
+
+  // ================= Survival packs
+  var SV = { lang: null, pack: 'emergency' };
+  B.views.survival = function (app) {
+    U.stopSpeak(); app.textContent = ''; SV.lang = SV.lang || set.focus; var lang = SV.lang;
+    app.appendChild(h('div', { class: 'gh' }, [h('div', null, [h('h1', { text: t('nav_survival') }), h('p', { class: 'lede', text: t('svLede') })]), B.myna('happy', 76)]));
+    app.appendChild(h('div', { class: 'tools' }, [langSel('sv-lang', lang, function (v) { SV.lang = v; B.views.survival(app); })]));
+    var tabs = h('div', { class: 'seg sv-tabs', role: 'group', 'aria-label': t('nav_survival') });
+    B.PACKS.forEach(function (k) { tabs.appendChild(h('button', { type: 'button', class: 'abtn', 'data-p': k.id, 'aria-pressed': String(SV.pack === k.id), text: k.icon + ' ' + t('pk_' + k.id), onclick: function () { SV.pack = k.id; B.views.survival(app); } })); });
+    app.appendChild(tabs);
+    var pack = B.PACKS.filter(function (k) { return k.id === SV.pack; })[0] || B.PACKS[0], box = h('section', { class: 'panel sv-list' }), txt = [];
+    box.appendChild(h('div', { class: 'acts sv-acts' }, [
+      h('button', { type: 'button', class: 'abtn', id: 'sv-print', text: '🖨 ' + t('sv_print'), onclick: function () { window.print(); } }),
+      h('button', { type: 'button', class: 'abtn', id: 'sv-copy', text: '⧉ ' + t('sv_copy'), onclick: function () { var s = txt.join('\n'); try { navigator.clipboard.writeText(s).then(function () { U.toast(t('sv_copied')); }, function () { U.toast(s.slice(0, 40)); }); } catch (e) { U.toast(t('sv_copied')); } } })]));
+    box.appendChild(h('h2', { class: 'sv-h', text: pack.icon + ' ' + t('pk_' + pack.id) }));
+    pack.ids.forEach(function (id) {
+      var p = P(id), r = rom(p[lang], lang); txt.push(p[lang] + (r ? ' (' + r + ')' : '') + ' = ' + p.en);
+      var row = h('div', { class: 'ph sv-row', 'data-id': id }, [h('div', { class: 'ph-main' }, [h('div', { class: 'ph-t sv-t', lang: lang, text: p[lang] }), r ? h('div', { class: 'ph-r', text: r }) : null, h('div', { class: 'ph-n', text: meaning(p, lang) })]),
+        h('div', { class: 'ph-a' }, [h('button', { type: 'button', class: 'abtn', 'aria-label': t('speak') + ': ' + p[lang], text: '🔊', onclick: function () { U.speak(p[lang], lang, null, set.rate); } }), h('button', { type: 'button', class: 'abtn', 'aria-label': t('slow'), text: '🐢', onclick: function () { U.speak(p[lang], lang, null, 0.55); } }), h('button', { type: 'button', class: 'abtn sv-show', 'aria-label': t('sv_show'), text: '🔍', onclick: function () { big(p, r); } })])]);
+      box.appendChild(row);
+    });
+    app.appendChild(box); app.appendChild(h('p', { class: 'note', text: t('gNote') }));
+    function big(p, r) {
+      var prev = document.activeElement, ov = h('div', { class: 'sv-big fxa', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('sv_show') }, [h('div', { class: 'sv-bigt', lang: lang, text: p[lang] }), r ? h('div', { class: 'sv-bigr', text: r }) : null, h('div', { class: 'sv-bige', lang: 'en', text: p.en }), h('div', { class: 'acts' }, [h('button', { type: 'button', class: 'abtn gold', id: 'sv-bigsay', text: '🔊', 'aria-label': t('speak'), onclick: function () { U.speak(p[lang], lang, null, 0.8); } }), h('button', { type: 'button', class: 'abtn', id: 'sv-close', text: '✕ ' + t('close'), onclick: close })])]);
+      function key(e) { if (e.key === 'Escape') close(); } function close() { document.removeEventListener('keydown', key); ov.remove(); if (prev && prev.focus) prev.focus(); }
+      document.addEventListener('keydown', key); document.body.appendChild(ov); $('#sv-close', ov).focus();
+    }
+  };
+
+  // ================= Journey: the phrasebook as a path, and the Bhasha Score with every part visible
+  var CAT = { greet: '👋', intro: '🙂', talk: '💬', daily: '☀', food: '🍛', travel: '🧭', shop: '🛍', health: '🩺', people: '👪', feel: '💛', work: '💼', home: '🏡', time: '⏰', num: '🔢' };
+  B.views.journey = function (app) {
+    U.stopSpeak(); app.textContent = ''; var lang = set.focus, sc = U.score(lang), key = 'bh-sc-' + lang, old = sc.total;
+    try { var o = parseInt(localStorage.getItem(key), 10); if (o >= 0) old = o; localStorage.setItem(key, String(sc.total)); } catch (e) { }
+    var cur = U.nextStage(lang), stages = U.stages();
+    app.appendChild(h('div', { class: 'gh' }, [h('div', null, [h('h1', { text: t('nav_journey') }), h('p', { class: 'lede', text: t('jyLede') })]), B.myna(B.mood(), 84)]));
+    app.appendChild(h('div', { class: 'tools' }, [(function () { var s = h('select', { id: 'jy-lang', 'aria-label': t('focusLang') }, B.INDIC.map(function (l) { return h('option', { value: l, text: U.langNative(l) + ' · ' + U.langName(l) }); })); s.value = lang; s.addEventListener('change', function () { set.focus = s.value; U.saveSet(); B.views.journey(app); }); return h('div', { class: 'tf' }, [h('label', { for: 'jy-lang', text: t('focusLang') }), s]); })(), U.lampChip()]));
+    var parts = h('details', { class: 'why jy-parts' }, [h('summary', { text: t('sc_how') })]);
+    sc.parts.forEach(function (p) { parts.appendChild(h('div', { class: 'jy-part' }, [h('span', { text: t(p[0]) }), h('i', { class: 'jy-bar', 'aria-hidden': 'true' }, [h('b', { style: 'transform:scaleX(' + (p[1] / p[2]).toFixed(3) + ')' })]), h('em', { text: p[1] + '/' + p[2] })])); });
+    parts.appendChild(h('p', { class: 'note', text: t('sc_note') }));
+    app.appendChild(h('section', { class: 'panel jy-score fxa' }, [h('span', { class: 'jy-lab', text: t('sc_title') }), h('div', { class: 'jy-n', id: 'jy-score' }, [U.odometer(sc.total, old), h('small', { text: '/ 1000' })]), parts]));
+    var list = h('ol', { class: 'jp fxa', 'aria-label': t('nav_journey') });
+    stages.forEach(function (s, i) {
+      var st = U.stageState(lang, s), k = Math.sin(i * 0.95).toFixed(2), isCur = i === cur;
+      var nd = h('a', { class: 'jp-node' + (st.done ? ' done' : '') + (isCur ? ' cur' : ''), href: '/audio/?stage=' + i, 'data-nav': '1', 'data-i': String(i), 'aria-current': isCur ? 'step' : null, 'aria-label': t('cat_' + s.cat) + (s.parts > 1 ? ' ' + s.part : '') + ': ' + st.n + '/' + st.of }, [h('span', { class: 'jp-ic', 'aria-hidden': 'true', text: CAT[s.cat] || '•' }), st.done ? h('span', { class: 'jp-ok', 'aria-hidden': 'true', text: '✓' }) : null]);
+      nd.addEventListener('click', function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); AL_go(i); });
+      list.appendChild(h('li', { class: 'jp-i', style: '--k:' + k }, [isCur ? h('span', { class: 'jp-me' }, [B.myna('happy', 52)]) : null, nd, h('span', { class: 'jp-l', text: t('cat_' + s.cat) + (s.parts > 1 ? ' ' + s.part : '') + ' · ' + st.n + '/' + st.of })]));
+    });
+    app.appendChild(list);
+    function AL_go(i) { U.go('/audio/?stage=' + i); }
+    app.appendChild(h('p', { class: 'note', text: t('jyNote') }));
+  };
+})(window.B);
+
+;
 /* Guided tour: a first-run welcome, a spotlight tour of the main screens, and short per-page tours.
    Everything is local. The only things stored are two small flags ("tour done" and "which page tours were seen"). */
 (function (B) {
@@ -12052,7 +14798,11 @@
     var ind = $('.nav-ind', nav); if (!ind) { ind = h('i', { class: 'nav-ind', 'aria-hidden': 'true' }); nav.appendChild(ind); }
     var a = $('a[aria-current]', nav);
     if (!a) { ind.style.opacity = '0'; return; }
-    ind.style.opacity = '1'; ind.style.width = a.offsetWidth + 'px'; ind.style.transform = 'translate(' + a.offsetLeft + 'px,' + (a.offsetTop + a.offsetHeight - 3) + 'px)';
+    var L = a.offsetLeft, Wd = a.offsetWidth, Y = a.offsetTop + a.offsetHeight - 3, pl = parseFloat(ind.getAttribute('data-l')), pw = parseFloat(ind.getAttribute('data-w'));
+    function put(l, w) { ind.style.width = '100px'; ind.style.transform = 'translate(' + l + 'px,' + Y + 'px) scaleX(' + (w / 100).toFixed(3) + ')'; }
+    ind.style.opacity = '1';
+    if (pl >= 0 && Math.abs(pl - L) > 2 && !reduced() && ind.style.opacity === '1' && document.documentElement.getAttribute('data-motion') !== 'lite') { var l0 = Math.min(pl, L), r0 = Math.max(pl + pw, L + Wd); put(l0, r0 - l0); clearTimeout(ind._t); ind._t = setTimeout(function () { put(L, Wd); }, 140); } else put(L, Wd);
+    ind.setAttribute('data-l', L); ind.setAttribute('data-w', Wd);
   }
 
   function count(el) {
@@ -12069,7 +14819,7 @@
     if (!(n > 0)) return;
     var box = st.parentNode; if (!$('.flame', box)) box.insertBefore(h('span', { class: 'flame', 'aria-hidden': 'true', text: '🔥' }), box.firstChild);
     var seen = (lget('bh-ms') || '').split(',');
-    [30, 7, 3].some(function (m) { if (n >= m) { if (seen.indexOf(String(m)) < 0) { seen.push(String(m)); lset('bh-ms', seen.join(',')); if (B.fx && B.fx.celebrate) B.fx.celebrate(); } return true; } return false; });
+    [30, 7, 3].some(function (m) { if (n >= m) { if (seen.indexOf(String(m)) < 0) { seen.push(String(m)); lset('bh-ms', seen.join(',')); } return true; } return false; });
   }
 
   function decorate() {
@@ -12127,7 +14877,99 @@
   };
 
   M.after = function () { requestAnimationFrame(function () { indicator(); M.ambient(); }); var app = $('#app'); if (app && !reduced()) { app.classList.remove('pg'); void app.offsetWidth; app.classList.add('pg'); decorate(); } };
+  M.indicator = indicator;
   M.init = function () { observe(); bindGlobal(); indicator(); };
+})(window.B);
+
+;
+/* Motion, part 2: the motion level (full, lite, off), word bloom, a sky that follows the clock, optional seasonal touches,
+   a sleeping Maina on empty screens, and view transitions that morph the title you tapped.
+   Guardrails: common actions stay under about 600 ms; only transform, opacity and SVG strokes are animated;
+   reduced motion turns everything off, and low-power or Save-Data devices get plain fades.
+   Nothing here fetches anything. */
+(function (B) {
+  'use strict';
+  var U = B.ui, h = U.h, set = U.set, $ = U.$, M2 = B.motion2 = { from: 0 }, sky = null, sea = null, skyT = 0, mo = null;
+  function reduced() { return !!(B.fx && B.fx.reduced()); }
+
+  // ---------- motion level: off (reduced motion), lite (low power or Save-Data), full
+  M2.level = function () {
+    if (reduced()) return 'off';
+    var c = navigator.connection; if (c && c.saveData) return 'lite';
+    if (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) return 'lite';
+    if (navigator.deviceMemory && navigator.deviceMemory <= 1) return 'lite';
+    return 'full';
+  };
+  function applyLevel() { document.documentElement.setAttribute('data-motion', M2.level()); }
+
+  // ---------- sky: soft dawn, day, dusk and night colours, with a sun or moon placed by the hour
+  function hourF() { var d = new Date(); return d.getHours() + d.getMinutes() / 60; }
+  M2.skyKind = function (hr) { hr = hr == null ? hourF() : hr; return hr >= 5 && hr < 8 ? 'dawn' : hr >= 8 && hr < 17 ? 'day' : hr >= 17 && hr < 19.5 ? 'dusk' : 'night'; };
+  M2.sky = function () {
+    var on = set.ambient !== false; document.documentElement.classList.toggle('sky-on', on);
+    if (!on) { if (sky) { sky.remove(); sky = null; } document.documentElement.removeAttribute('data-sky'); return; }
+    var hr = hourF(), kind = M2.skyKind(hr); document.documentElement.setAttribute('data-sky', kind);
+    if (!sky) { sky = h('div', { class: 'sky fxa', 'aria-hidden': 'true' }, [h('i', { class: 'sky-o' })]); document.body.insertBefore(sky, document.body.firstChild); }
+    var o = sky.firstChild, p, x, y;
+    if (kind === 'night') { p = ((hr >= 19.5 ? hr - 19.5 : hr + 4.5) / 9.5); x = 12 + 76 * Math.min(1, p); y = 24 - 14 * Math.sin(Math.PI * Math.min(1, p)); }
+    else { p = Math.max(0, Math.min(1, (hr - 5) / 14.5)); x = 8 + 84 * p; y = 40 - 30 * Math.sin(Math.PI * p); }
+    o.style.left = x.toFixed(1) + '%'; o.style.top = y.toFixed(1) + '%'; sky.setAttribute('data-k', kind);
+  };
+
+  // ---------- seasonal touches (off unless switched on): petals in spring, rain in the monsoon, warm sparks around the festival months
+  M2.seasonKind = function (m) { m = m == null ? new Date().getMonth() : m; return (m === 1 || m === 2) ? 'petal' : (m >= 5 && m <= 8) ? 'rain' : (m === 9 || m === 10) ? 'glow' : ''; };
+  M2.season = function () {
+    var kind = M2.seasonKind(), on = set.season === true && !!kind && M2.level() === 'full';
+    if (sea && (!on || sea.getAttribute('data-k') !== kind)) { sea.remove(); sea = null; document.documentElement.classList.remove('sea-on'); }
+    document.documentElement.classList.toggle('sea-on', on);
+    if (!on || sea) return;
+    sea = h('div', { class: 'season fxa se-' + kind, 'data-k': kind, 'aria-hidden': 'true' });
+    for (var i = 0; i < 14; i++) sea.appendChild(h('i', { style: 'left:' + ((i * 17 + 5) % 96) + '%;animation-delay:-' + ((i * 1.3) % 9).toFixed(1) + 's;animation-duration:' + (7 + (i * 3) % 6) + 's' }));
+    document.body.insertBefore(sea, document.body.firstChild);
+  };
+
+  // ---------- word bloom: when a word moves up a status (new, learning, known) it opens like a small flower
+  function stOf(c) { return /(^|\s)known(\s|$)/.test(c) ? 2 : /(^|\s)learn(\s|$)/.test(c) ? 1 : 0; }
+  function watch() {
+    var app = $('#app'); if (!app || mo || !window.MutationObserver) return;
+    mo = new MutationObserver(function (list) {
+      if (M2.level() === 'off') return;
+      list.forEach(function (m) {
+        var el = m.target; if (!el.classList || !el.classList.contains('tk')) return;
+        var a = stOf(m.oldValue || ''), b = stOf(el.className); if (b > a) { el.classList.remove('bloom'); void el.offsetWidth; el.classList.add('bloom', 'bl' + b); setTimeout(function () { el.classList.remove('bloom', 'bl1', 'bl2'); }, 900); }
+      });
+    });
+    mo.observe(app, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });
+  }
+
+  // ---------- empty screens get a sleeping Maina
+  function lively() {
+    var app = $('#app'); if (!app) return;
+    [].forEach.call(app.querySelectorAll('.empty'), function (e) { if (e.hasAttribute('data-my') || e.classList.contains('bd-lane')) return; e.setAttribute('data-my', '1'); e.insertBefore(h('span', { class: 'empty-art' }, [B.myna('sleepy', 72)]), e.firstChild); });
+  }
+
+  // ---------- view transitions: the title you tapped morphs into the next page's title (where the browser supports it)
+  M2.vt = function (fn) {
+    if (!document.startViewTransition || M2.level() !== 'full') { fn(); return; }
+    var from = M2.from && (Date.now() - M2.fromAt < 800) ? M2.from : null; M2.from = null;
+    if (from) from.style.viewTransitionName = 'ttl';
+    function clear() { if (from) from.style.viewTransitionName = ''; var t1 = $('#app h1'); if (t1) t1.style.viewTransitionName = ''; }
+    try {
+      var tr = document.startViewTransition(function () { fn(); if (from) { var t1 = $('#app h1'); if (t1) t1.style.viewTransitionName = 'ttl'; } });
+      tr.finished.then(clear, clear);
+    } catch (e) { fn(); clear(); }
+  };
+
+  M2.after = function () { M2.sky(); M2.season(); lively(); };
+  M2.init = function () {
+    applyLevel(); try { var mq = window.matchMedia('(prefers-reduced-motion: reduce)'); (mq.addEventListener || mq.addListener).call(mq, 'change', function () { applyLevel(); M2.sky(); M2.season(); }); } catch (e) { }
+    if (B.motion) B.motion.vt = M2.vt;
+    document.addEventListener('click', function (e) { var c = e.target.closest && e.target.closest('.card'); if (c) { var t1 = c.querySelector('h2'); if (t1) { M2.from = t1; M2.fromAt = Date.now(); } } }, true);
+    watch(); M2.sky(); M2.season(); lively();
+    skyT = setInterval(function () { if (!document.hidden) M2.sky(); }, 600000);
+    var ap = $('#app'); if (ap && window.MutationObserver) new MutationObserver(function () { lively(); }).observe(ap, { childList: true, subtree: true });
+    if (B.motion) { var af = B.motion.after; B.motion.after = function () { af.apply(this, arguments); M2.after(); }; }
+  };
 })(window.B);
 
 ;
@@ -12137,14 +14979,14 @@
   var U = B.ui, h = U.h, t = U.t, set = U.set, $ = U.$;
   var ORIGIN = 'https://eknathalabs.com', MARK = 'M29.2 23.2V35.5Q29.2 37.5 28.4 38.4Q27.6 39.4 26.1 39.4Q25 39.4 23.8 38.7Q22.6 38.1 21.6 37Q20.7 36 20 34.8Q19.4 33.6 19.4 32.5Q19.4 31.2 20.1 30.4Q20.9 29.6 22.9 29.6L23 29.7V23.2H18V18.2H46V23.2H41.9V45.8H35.7V23.2Z';
   B.MARK = MARK; B.base = '/';
-  var ROUTES = { '': 'home', today: 'today', talk: 'talk', kids: 'kids', proverbs: 'proverbs', twisters: 'twisters', privacy: 'privacy', read: 'read', say: 'say', watch: 'watch', words: 'words', review: 'review', scripts: 'scripts', phrases: 'phrases', stories: 'stories', write: 'write', pairs: 'pairs', manage: 'manage', numbers: 'numbers', tone: 'tone', songs: 'songs' };
-  var NAV = [['today', '📅'], ['say', '🗣'], ['talk', '💬'], ['watch', '🎬'], ['read', '📖'], ['words', '🗂'], ['review', '🧠'], ['manage', '⚙'], ['stories', '📖'], ['write', '✍'], ['pairs', '👂'], ['scripts', 'अ'], ['phrases', '📚'], ['numbers', '🔢'], ['tone', '🎭'], ['songs', '🎵']];
+  var ROUTES = { '': 'home', today: 'today', talk: 'talk', kids: 'kids', proverbs: 'proverbs', twisters: 'twisters', privacy: 'privacy', read: 'read', say: 'say', watch: 'watch', words: 'words', review: 'review', scripts: 'scripts', phrases: 'phrases', stories: 'stories', write: 'write', pairs: 'pairs', manage: 'manage', numbers: 'numbers', tone: 'tone', songs: 'songs', journey: 'journey', audio: 'audio', roleplay: 'roleplay', tales: 'tales', grammar: 'grammar', survival: 'survival', build: 'build' };
+  var NAV = [['journey', '🗺'], ['today', '📅'], ['say', '🗣'], ['talk', '💬'], ['watch', '🎬'], ['read', '📖'], ['words', '🗂'], ['review', '🧠'], ['scripts', 'अ'], ['phrases', '📚'], ['audio', '🎧'], ['roleplay', '🎭'], ['manage', '⚙'], ['stories', '📖'], ['write', '✍'], ['pairs', '👂'], ['numbers', '🔢'], ['tone', '🪞'], ['songs', '🎵'], ['tales', '🌳'], ['grammar', '📐'], ['survival', '🧳'], ['build', '🧩']], NAVCORE = 12;
   var KIDNAV = [['kids', '🧒'], ['today', '📅'], ['talk', '💬'], ['phrases', '📚']];
   var app;
   function mark() { var NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'); s.setAttribute('viewBox', '14 14 36 36'); s.setAttribute('width', '22'); s.setAttribute('height', '22'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', MARK); p.setAttribute('fill', 'currentColor'); s.appendChild(p); return s; }
   function pathKey() { var p = location.pathname.replace(/index\.html$/, '').replace(/^\/+|\/+$/g, ''); return p; }
   B.route = function () { route(); };
-  U.go = function (url) { history.pushState(null, '', url); route(); window.scrollTo(0, 0); };
+  U.go = function (url) { history.pushState(null, '', url); var f = function () { route(); window.scrollTo(0, 0); }; if (B.motion && B.motion.vt) B.motion.vt(f); else f(); };
 
   function buildChrome() {
     var hd = $('#hdr'); hd.textContent = '';
@@ -12168,6 +15010,7 @@
     seg(t('setSound'), [['1', t('on')], ['0', t('off')]], set.sound ? '1' : '0', function (v) { set.sound = v === '1'; U.saveSet(); if (set.sound && B.fx) B.fx.good(); });
     seg(t('setHaptic'), [['1', t('on')], ['0', t('off')]], set.haptic ? '1' : '0', function (v) { set.haptic = v === '1'; U.saveSet(); if (set.haptic && B.fx) B.fx.tap(); });
     seg(t('set_night'), [['off', t('off')], ['on', t('on')], ['auto', t('night_auto')]], set.night, function (v) { set.night = v; U.saveSet(); U.applyNight(); });
+    seg(t('set_season'), [['1', t('on')], ['0', t('off')]], set.season ? '1' : '0', function (v) { set.season = v === '1'; U.saveSet(); if (B.motion2) B.motion2.season(); });
     seg(t('set_ambient'), [['1', t('on')], ['0', t('off')]], set.ambient !== false ? '1' : '0', function (v) { set.ambient = v === '1'; U.saveSet(); if (B.motion) B.motion.ambient(); });
     panel.appendChild(h('button', { type: 'button', class: 'abtn', style: 'margin-top:12px;margin-right:8px', text: '🧭 ' + t('tour_replay'), onclick: function () { close(false); B.tour.start(); } }));
     panel.appendChild(h('button', { type: 'button', class: 'abtn', style: 'margin-top:12px', text: '🔊 ' + t('voiceCheck'), onclick: function () { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); U.openVoiceCheck(); } }));
@@ -12177,7 +15020,8 @@
     if (!buildChrome.bound) { buildChrome.bound = true; document.addEventListener('keydown', function (e) { var p = $('#setp'); if (e.key === 'Escape' && p && !p.hidden) { p.hidden = true; var b = $('[aria-controls=setp]'); if (b) { b.setAttribute('aria-expanded', 'false'); b.focus(); } } }); document.addEventListener('click', function (e) { var p = $('#setp'); if (p && !p.hidden && !p.parentNode.contains(e.target)) { p.hidden = true; $('[aria-controls=setp]').setAttribute('aria-expanded', 'false'); } }); }
     hd.appendChild(bar);
     var nav = h('nav', { class: 'wrap tabsnav', 'aria-label': t('mainNav'), id: 'mnav' });
-    (set.kids ? KIDNAV : NAV).forEach(function (n) { nav.appendChild(h('a', { href: '/' + n[0] + '/', 'data-nav': '1', 'data-k': n[0] }, [h('span', { 'aria-hidden': 'true', text: n[1] }), h('span', { text: t('nav_' + n[0]) })])); });
+    (set.kids ? KIDNAV : NAV).forEach(function (n, i) { nav.appendChild(h('a', { href: '/' + n[0] + '/', 'data-nav': '1', 'data-k': n[0], class: !set.kids && i >= NAVCORE ? 'nav-more' : null }, [h('span', { 'aria-hidden': 'true', text: n[1] }), h('span', { text: t('nav_' + n[0]) })])); });
+    if (!set.kids) { var mb = h('button', { type: 'button', class: 'navmore', id: 'nav-more', 'aria-expanded': 'false', 'aria-controls': 'mnav', onclick: function () { var o = !nav.classList.contains('open'); nav.classList.toggle('open', o); mb.setAttribute('aria-expanded', String(o)); mb.textContent = o ? '▴ ' + t('nav_less') : '▾ ' + t('nav_more'); if (B.motion && B.motion.indicator) B.motion.indicator(); } , text: '▾ ' + t('nav_more') }); nav.appendChild(mb); }
     hd.appendChild(nav);
     var sk = $('.skip'); if (sk) sk.textContent = t('skip');
     var ft = $('#ftr'); ft.textContent = ''; ft.appendChild(h('div', { class: 'wrap' }, [h('span', null, [t('part') + ' · ', h('a', { href: ORIGIN + (set.ui === 'en' || U.MAINSITE.indexOf(set.ui) < 0 ? '/' : '/' + set.ui + '/'), text: 'eknathalabs.com' })]), h('a', { class: 'pvlink', href: '/privacy/', 'data-nav': '1', text: '🔒 ' + t('pvBadge') }), h('span', { text: t('privacyNote') })]));
@@ -12190,6 +15034,7 @@
     B.views[view](app);
     document.title = (k ? t('nav_' + k) + ' · ' : '') + 'Bhasha · EknathaLabs';
     [].forEach.call(document.querySelectorAll('#mnav a'), function (a) { if (a.getAttribute('data-k') === k) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    var mnav = $('#mnav'), cur = $('#mnav a[aria-current]'); if (mnav && cur && cur.classList.contains('nav-more') && !mnav.classList.contains('open')) { mnav.classList.add('open'); var mb2 = $('#nav-more'); if (mb2) { mb2.setAttribute('aria-expanded', 'true'); mb2.textContent = '▴ ' + t('nav_less'); } }
     if (B.motion) B.motion.after(view);
     if (B.tour) B.tour.afterRoute(view);
   }
@@ -12200,6 +15045,7 @@
     window.addEventListener('popstate', route);
     route();
     if (B.motion) B.motion.init();
+    if (B.motion2) B.motion2.init();
     if (B.tour) B.tour.maybeWelcome();
     if (('serviceWorker' in navigator) && (location.protocol === 'https:' || location.hostname === 'localhost')) { try { navigator.serviceWorker.register('/sw.js'); } catch (e) { } }
   }
